@@ -1,0 +1,17 @@
+[
+  {
+    "title": "Roast chicken", "servings": 4,
+    "ingredients": "1 whole chicken\n4 tbsp butter\n4 cloves garlic\n1 tsp kosher salt",
+    "instructions": "Preheat the oven to 425°F.\nMix the butter, garlic and salt, then rub it over the chicken.\nRoast for 70 minutes.\nRest for 15 minutes.\nCarve and serve."
+  },
+  {
+    "title": "Roast potatoes", "servings": 4,
+    "ingredients": "2 lb potatoes\n3 tbsp olive oil\n3 cloves garlic",
+    "instructions": "Preheat the oven to 400°F.\nCut the potatoes and toss with the oil and garlic.\nRoast for 45 minutes."
+  },
+  {
+    "title": "Green beans", "servings": 4,
+    "ingredients": "1 lb green beans\n2 tbsp butter\n2 cloves garlic",
+    "instructions": "Trim the beans.\nBoil for 4 minutes.\nToss with the butter and garlic."
+  }
+]

@@ -1,0 +1,378 @@
+{
+ "recipes": [
+  {
+   "id": 1,
+   "title": "Roast chicken",
+   "servings": 4,
+   "ingredients": [
+    {
+     "id": "i1",
+     "section": "",
+     "raw": "1 whole chicken",
+     "name": "whole chicken",
+     "names": [
+      "whole chicken"
+     ],
+     "amounts": [
+      {
+       "qty": 1.0,
+       "max": null,
+       "unit": ""
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i2",
+     "section": "",
+     "raw": "4 tbsp butter",
+     "name": "butter",
+     "names": [
+      "butter"
+     ],
+     "amounts": [
+      {
+       "qty": 4.0,
+       "max": null,
+       "unit": "tbsp"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i3",
+     "section": "",
+     "raw": "4 cloves garlic",
+     "name": "garlic",
+     "names": [
+      "garlic"
+     ],
+     "amounts": [
+      {
+       "qty": 4.0,
+       "max": null,
+       "unit": "clove"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i4",
+     "section": "",
+     "raw": "1 tsp kosher salt",
+     "name": "kosher salt",
+     "names": [
+      "kosher salt"
+     ],
+     "amounts": [
+      {
+       "qty": 1.0,
+       "max": null,
+       "unit": "tsp"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    }
+   ],
+   "steps": [
+    {
+     "id": "s1",
+     "title": "Heat oven",
+     "text": "Preheat the oven to 425°F.",
+     "kind": "oven",
+     "minutes": 15,
+     "estimated": true,
+     "temp": 425,
+     "preheat": true,
+     "ingredients": [],
+     "feeds": "s3"
+    },
+    {
+     "id": "s2",
+     "title": "Mix",
+     "text": "Mix the butter, garlic and salt. Rub it over the chicken.",
+     "kind": "hands",
+     "minutes": 8,
+     "estimated": true,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [
+      "i2",
+      "i3",
+      "i4",
+      "i1"
+     ],
+     "feeds": "s3"
+    },
+    {
+     "id": "s3",
+     "title": "Roast",
+     "text": "Roast for 70 minutes.",
+     "kind": "oven",
+     "minutes": 70,
+     "estimated": false,
+     "temp": 425,
+     "preheat": false,
+     "ingredients": [],
+     "feeds": "s4"
+    },
+    {
+     "id": "s4",
+     "title": "Rest",
+     "text": "Rest for 15 minutes.",
+     "kind": "wait",
+     "minutes": 15,
+     "estimated": false,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [],
+     "feeds": "s5"
+    },
+    {
+     "id": "s5",
+     "title": "Carve",
+     "text": "Carve and serve.",
+     "kind": "hands",
+     "minutes": 5,
+     "estimated": true,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [],
+     "feeds": null
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Roast potatoes",
+   "servings": 4,
+   "ingredients": [
+    {
+     "id": "i1",
+     "section": "",
+     "raw": "2 lb potatoes",
+     "name": "potatoes",
+     "names": [
+      "potatoes"
+     ],
+     "amounts": [
+      {
+       "qty": 2.0,
+       "max": null,
+       "unit": "lb"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i2",
+     "section": "",
+     "raw": "3 tbsp olive oil",
+     "name": "olive oil",
+     "names": [
+      "olive oil"
+     ],
+     "amounts": [
+      {
+       "qty": 3.0,
+       "max": null,
+       "unit": "tbsp"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i3",
+     "section": "",
+     "raw": "3 cloves garlic",
+     "name": "garlic",
+     "names": [
+      "garlic"
+     ],
+     "amounts": [
+      {
+       "qty": 3.0,
+       "max": null,
+       "unit": "clove"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    }
+   ],
+   "steps": [
+    {
+     "id": "s1",
+     "title": "Heat oven",
+     "text": "Preheat the oven to 400°F.",
+     "kind": "oven",
+     "minutes": 15,
+     "estimated": true,
+     "temp": 400,
+     "preheat": true,
+     "ingredients": [],
+     "feeds": "s3"
+    },
+    {
+     "id": "s2",
+     "title": "Cut",
+     "text": "Cut the potatoes and toss with the oil and garlic.",
+     "kind": "hands",
+     "minutes": 5,
+     "estimated": true,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [
+      "i1",
+      "i2",
+      "i3"
+     ],
+     "feeds": "s3"
+    },
+    {
+     "id": "s3",
+     "title": "Roast",
+     "text": "Roast for 45 minutes.",
+     "kind": "oven",
+     "minutes": 45,
+     "estimated": false,
+     "temp": 400,
+     "preheat": false,
+     "ingredients": [],
+     "feeds": null
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Green beans",
+   "servings": 4,
+   "ingredients": [
+    {
+     "id": "i1",
+     "section": "",
+     "raw": "1 lb green beans",
+     "name": "green beans",
+     "names": [
+      "green beans"
+     ],
+     "amounts": [
+      {
+       "qty": 1.0,
+       "max": null,
+       "unit": "lb"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i2",
+     "section": "",
+     "raw": "2 tbsp butter",
+     "name": "butter",
+     "names": [
+      "butter"
+     ],
+     "amounts": [
+      {
+       "qty": 2.0,
+       "max": null,
+       "unit": "tbsp"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    },
+    {
+     "id": "i3",
+     "section": "",
+     "raw": "2 cloves garlic",
+     "name": "garlic",
+     "names": [
+      "garlic"
+     ],
+     "amounts": [
+      {
+       "qty": 2.0,
+       "max": null,
+       "unit": "clove"
+      }
+     ],
+     "size": "",
+     "prep": ""
+    }
+   ],
+   "steps": [
+    {
+     "id": "s1",
+     "title": "Trim green beans",
+     "text": "Trim the beans.",
+     "kind": "hands",
+     "minutes": 4,
+     "estimated": true,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [
+      "i1"
+     ],
+     "feeds": "s2"
+    },
+    {
+     "id": "s2",
+     "title": "Boil",
+     "text": "Boil for 4 minutes.",
+     "kind": "wait",
+     "minutes": 4,
+     "estimated": false,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [],
+     "feeds": "s3"
+    },
+    {
+     "id": "s3",
+     "title": "Toss",
+     "text": "Toss with the butter and garlic.",
+     "kind": "hands",
+     "minutes": 2,
+     "estimated": true,
+     "temp": null,
+     "preheat": false,
+     "ingredients": [
+      "i2",
+      "i3"
+     ],
+     "feeds": null
+    }
+   ]
+  }
+ ],
+ "meal": {
+  "serve_at": null,
+  "items": [
+   {
+    "recipe_id": 1,
+    "servings": 4,
+    "early": {}
+   },
+   {
+    "recipe_id": 2,
+    "servings": 4,
+    "early": {}
+   },
+   {
+    "recipe_id": 3,
+    "servings": 4,
+    "early": {}
+   }
+  ],
+  "accepted": []
+ }
+}

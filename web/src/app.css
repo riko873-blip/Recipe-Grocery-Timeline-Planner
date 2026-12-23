@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light;
+  --paper: #fffaf0;
+  --card: #ffffff;
+  --line: #eadfcb;
+  --dots: #d9cbb3;
+  --ink: #2b2320;
+  --quiet: #6b5d52;
+  --accent: #9a3412;
+  --leaf: #d5ead9;
+  --leaf-edge: #3f7d58;
+  --leaf-ink: #173a26;
+  --hands: #c2410c;
+  --oven: #7f1d1d;
+  --wait: #fbd38d;
+  --wait-ink: #4a2c06;
+  --warn: #b91c1c;
+  --warn-bg: #fdecea;
+  --radius: 10px;
+  --title: 'Varela Round', 'Nunito Sans', system-ui, sans-serif;
+  font: 16px/1.5 'Nunito Sans', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--paper); }
+h1, h2, h3 { font-family: var(--title); font-weight: 400; line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.1rem); }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; }
+a { color: var(--accent); }
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea {
+  background: var(--card); border: 1px solid #b9a88f; border-radius: 8px; padding: 9px 12px; min-height: 44px; width: 100%;
+}
+textarea { resize: vertical; line-height: 1.45; }
+label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 700; }
+label > :is(input, select, textarea) { font-weight: 400; font-size: 1rem; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 9px 16px;
+  border-radius: 8px; border: 1px solid #b9a88f; background: var(--card); font-weight: 700; text-decoration: none;
+  color: var(--ink); cursor: pointer; transition: background 160ms ease-out;
+}
+.button:hover { background: #f8eedb; }
+.button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+.button.main:hover { background: #7c2a0f; }
+.button.danger { color: var(--warn); }
+.button:disabled { opacity: 0.55; cursor: not-allowed; }
+.icon-button { width: 44px; padding: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.quiet { color: var(--quiet); }
+.stack { display: grid; gap: 16px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

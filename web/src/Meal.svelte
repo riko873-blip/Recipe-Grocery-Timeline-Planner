@@ -1,0 +1,200 @@
+<script>
+  import { app, addToMeal, saveMeal } from './lib/store.svelte.js';
+  import { at, buildPlan, clock, clockOn, duration, earliestServe, mealDishes, parseLocal, sameDay, toLocalText } from './lib/schedule.js';
+  import { tempText } from './lib/units.js';
+  import Chart from './Chart.svelte';
+  import Icon from './Icon.svelte';
+  import StepList from './StepList.svelte';
+  import StepPanel from './StepPanel.svelte';
+
+  const serve = $derived(parseLocal(app.meal.serve_at));
+  const plan = $derived(buildPlan(mealDishes(app.meal, app.recipes)));
+  const start = $derived(at(serve, plan.start));
+  const others = $derived(app.recipes.filter((r) => !app.meal.items.some((i) => i.recipe_id === r.id)));
+  const warnings = $derived(plan.clashes.filter((c) => !app.meal.accepted.includes(c.id)));
+  const accepted = $derived(plan.clashes.length - warnings.length);
+
+  let now = $state(new Date());
+  $effect(() => {
+    const timer = setInterval(() => (now = new Date()), 30000);
+    return () => clearInterval(timer);
+  });
+  const late = $derived(plan.tasks.length > 0 && start < now);
+  const soonest = $derived(earliestServe(plan.total, now));
+
+  // A phone held upright is too narrow for the chart, so it starts on the list.
+  let narrow = $state(matchMedia('(max-width: 640px)').matches);
+  $effect(() => {
+    const query = matchMedia('(max-width: 640px)');
+    const update = () => (narrow = query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  });
+  let chosen = $state(null);
+  const view = $derived(chosen ?? (narrow ? 'list' : 'chart'));
+
+  let picked = $state(null);
+  const pickedTask = $derived(plan.tasks.find((t) => t.key === picked));
+
+  function setServe(text) {
+    if (!text) return;
+    app.meal.serve_at = text.slice(0, 16);
+    saveMeal();
+  }
+  function setServings(item, value) {
+    if (!(value > 0 && value <= 500)) return;
+    item.servings = value;
+    saveMeal();
+  }
+  function remove(item) {
+    app.meal.items = app.meal.items.filter((i) => i !== item);
+    saveMeal();
+  }
+  // "Mix and Grease (Potato Pave)": each dish once, with its first few jobs.
+  function jobs(tasks) {
+    const dishes = [...new Set(tasks.map((t) => t.recipe))];
+    return dishes.map((dish) => {
+      const titles = [...new Set(tasks.filter((t) => t.recipe === dish).map((t) => t.step.title))];
+      const shown = titles.length > 3 ? [...titles.slice(0, 2), `${titles.length - 2} more`] : titles;
+      return `${dish.title} (${listed(shown)})`;
+    });
+  }
+  function temperatures(tasks) {
+    const temps = [...new Set(tasks.map((t) => t.step.temp))].sort((a, b) => b - a);
+    return temps.map((temp) => `${tempText(temp)} for ${listed([...new Set(tasks.filter((t) => t.step.temp === temp).map((t) => t.recipe.title))])}`);
+  }
+  let showAll = $state(false);
+  const shownWarnings = $derived(showAll ? warnings : warnings.slice(0, 3));
+  function listed(words) {
+    return words.length < 3 ? words.join(' and ') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+  }
+  const span = (c) => `${clockOn(at(serve, c.start), serve)} to ${clock(at(serve, c.end))}`;
+</script>
+
+<div class="stack">
+  <h1>
+    {#if plan.tasks.length}
+      Start {sameDay(start, serve) ? 'at' : ''} {clockOn(start, serve)} to serve {plan.dishes.length > 1 ? `all ${plan.dishes.length} dishes` : plan.dishes[0].recipe.title} at {clock(serve)}
+    {:else}
+      Plan a meal
+    {/if}
+  </h1>
+
+  <div class="setup">
+    <label class="when">Serve at <input type="datetime-local" value={app.meal.serve_at} onchange={(e) => setServe(e.target.value)} /></label>
+    {#each app.meal.items as item (item.recipe_id)}
+      {const recipe = $derived(app.recipes.find((r) => r.id === item.recipe_id))}
+      {#if recipe}
+        <div class="dish">
+          <a href="#recipe-{recipe.id}">{recipe.title}</a>
+          <div class="servings" role="group" aria-label="Servings of {recipe.title}">
+            <button class="button icon-button" aria-label="Fewer servings" disabled={item.servings <= 1} onclick={() => setServings(item, item.servings - 1)}><Icon name="minus" /></button>
+            <span aria-live="polite">Serves {item.servings}</span>
+            <button class="button icon-button" aria-label="More servings" onclick={() => setServings(item, item.servings + 1)}><Icon name="plus" /></button>
+            <button class="button icon-button" aria-label="Take {recipe.title} out of the meal" onclick={() => remove(item)}><Icon name="close" /></button>
+          </div>
+        </div>
+      {/if}
+    {/each}
+    {#if others.length}
+      <label class="when">Add a recipe
+        <select value="" onchange={(e) => { addToMeal(app.recipes.find((r) => r.id === Number(e.target.value))); e.target.value = ''; }}>
+          <option value="">Choose…</option>
+          {#each others as recipe (recipe.id)}<option value={recipe.id}>{recipe.title}</option>{/each}
+        </select>
+      </label>
+    {:else if !app.recipes.length}
+      <a class="button main" href="#add">Add your first recipe</a>
+    {/if}
+  </div>
+
+  {#if plan.tasks.length}
+    {#if late}
+      <div class="notice warn">
+        <Icon name="warn" />
+        <span>The start time, {clockOn(start, now)}, has passed. If you start now, you can serve at {clockOn(soonest, now)}.</span>
+        <button class="button" onclick={() => setServe(toLocalText(soonest))}>Serve at {clockOn(soonest, now)}</button>
+      </div>
+    {/if}
+    {#each shownWarnings as clash, n (clash.id)}
+      <div class="notice warn">
+        <b class="number">{n + 1}</b>
+        <span>
+          {#if clash.type === 'oven'}
+            <strong>Oven clash, {span(clash)}:</strong> {listed(temperatures(clash.tasks))}.
+          {:else}
+            <strong>Hands-on jobs overlap, {span(clash)}:</strong> {listed(jobs(clash.tasks))}.
+          {/if}
+        </span>
+        <button class="button" onclick={() => { app.meal.accepted.push(clash.id); saveMeal(); }}>That’s fine</button>
+      </div>
+    {/each}
+
+    {#if warnings.length > 3}
+      <button class="link" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer warnings' : `Show ${warnings.length - 3} more ${warnings.length === 4 ? 'warning' : 'warnings'}`}</button>
+    {/if}
+
+    <section class="card plan">
+      <div class="bar">
+        <div class="key">
+          <span><i class="leaf"></i>Ingredient</span>
+          <span><i class="hands"></i><Icon name="hands" size={15} />Hands-on</span>
+          <span><i class="oven"></i><Icon name="oven" size={15} />Oven</span>
+          <span><i class="wait"></i><Icon name="wait" size={15} />Hands-off</span>
+          <span>~ estimated time, tap to change</span>
+        </div>
+        <div class="row" role="group" aria-label="View">
+          <button class="button" aria-pressed={view === 'chart'} onclick={() => (chosen = 'chart')}>Chart</button>
+          <button class="button" aria-pressed={view === 'list'} onclick={() => (chosen = 'list')}>List</button>
+        </div>
+      </div>
+      {#if view === 'chart'}
+        <Chart {plan} {serve} {warnings} onpick={(t) => (picked = t.key)} />
+      {:else}
+        <StepList {plan} {serve} onpick={(t) => (picked = t.key)} />
+      {/if}
+      <div class="total">
+        <strong>Total time: {duration(plan.total)}</strong>
+        <span class="quiet">Hands-on: {duration(plan.handsOn)}</span>
+      </div>
+    </section>
+    {#if accepted}
+      <p class="quiet">
+        {accepted} {accepted === 1 ? 'clash' : 'clashes'} you said {accepted === 1 ? 'is' : 'are'} fine.
+        <button class="link" onclick={() => { app.meal.accepted = []; saveMeal(); }}>Show again</button>
+      </p>
+    {/if}
+  {:else if app.recipes.length}
+    <p class="card">Choose a recipe above to start the chart.</p>
+  {/if}
+</div>
+
+{#if pickedTask}
+  <StepPanel task={pickedTask} {serve} onclose={() => (picked = null)} />
+{/if}
+
+<style>
+  .setup { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  .when { flex: 0 1 230px; }
+  .dish { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 6px 6px 12px; display: grid; }
+  .dish a { color: inherit; font-weight: 700; }
+  .servings { display: flex; align-items: center; gap: 6px; }
+  .servings span { min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 8px 8px 14px; border-radius: var(--radius); }
+  .notice span { flex: 1 1 260px; }
+  .warn { background: var(--warn-bg); }
+  .warn > :global(svg) { color: var(--warn); }
+  .number { min-width: 24px; line-height: 24px; border-radius: 12px; text-align: center; background: var(--warn); color: #fff; font-size: 0.85rem; }
+  .plan { padding: 12px; background: var(--paper); display: grid; gap: 12px; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: center; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.88rem; color: var(--quiet); }
+  .key span { display: inline-flex; align-items: center; gap: 5px; }
+  i { width: 16px; height: 14px; border-radius: 4px; }
+  .leaf { background: var(--leaf); outline: 1px solid var(--leaf-edge); }
+  .hands { background: var(--hands); }
+  .oven { background: var(--oven); }
+  .wait { background: var(--wait); }
+  [aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .link { border: 0; background: none; padding: 10px 4px; color: var(--accent); text-decoration: underline; cursor: pointer; justify-self: start; }
+</style>

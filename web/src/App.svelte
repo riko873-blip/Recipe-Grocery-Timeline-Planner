@@ -1,0 +1,75 @@
+<script>
+  import { app, load } from './lib/store.svelte.js';
+  import Meal from './Meal.svelte';
+  import Recipes from './Recipes.svelte';
+  import AddRecipe from './AddRecipe.svelte';
+  import Editor from './Editor.svelte';
+  import Icon from './Icon.svelte';
+
+  let page = $state(location.hash.slice(1) || 'meal');
+  const editing = $derived(page.startsWith('recipe-') ? page.slice(7) : null);
+  const recipe = $derived(editing === 'new' ? app.drafts.new : app.recipes.find((r) => String(r.id) === editing));
+
+  load();
+
+  function changed() {
+    page = location.hash.slice(1) || 'meal';
+    scrollTo(0, 0);
+  }
+</script>
+
+<svelte:window onhashchange={changed} />
+
+<header>
+  <span class="name">Meal timeline</span>
+  <nav aria-label="Main">
+    <a href="#meal" aria-current={page === 'meal' ? 'page' : undefined}>Meal chart</a>
+    <a href="#recipes" aria-current={page !== 'meal' ? 'page' : undefined}>Recipes</a>
+  </nav>
+</header>
+
+{#if app.error}
+  <div class="error" role="alert">
+    <Icon name="warn" />
+    <span>{app.error}</span>
+    {#if !app.ready}<button class="button" onclick={load}>Try again</button>{/if}
+    <button class="button icon-button" aria-label="Dismiss" onclick={() => (app.error = '')}><Icon name="close" /></button>
+  </div>
+{/if}
+
+<main>
+  {#if !app.ready}
+    {#if !app.error}<p class="quiet">Loading your recipes…</p>{/if}
+  {:else if page === 'recipes'}
+    <Recipes />
+  {:else if page === 'add'}
+    <AddRecipe />
+  {:else if editing && recipe}
+    {#key editing}<Editor source={recipe} />{/key}
+  {:else if editing}
+    <p>That recipe isn’t here any more. <a href="#recipes">Back to recipes</a></p>
+  {:else}
+    <Meal />
+  {/if}
+</main>
+
+<style>
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px;
+    padding: 8px clamp(16px, 3vw, 32px); background: var(--accent); color: #fff;
+  }
+  .name { font-family: var(--title); font-size: 1.2rem; }
+  nav { display: flex; gap: 4px; }
+  nav a {
+    display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; color: #fff; text-decoration: none; font-weight: 700;
+  }
+  nav a:hover { background: #7c2a0f; }
+  nav a[aria-current] { background: var(--paper); color: var(--accent); }
+  nav a:focus-visible { outline-color: #fff; }
+  main { padding: 24px clamp(16px, 3vw, 32px) 64px; max-width: 1500px; margin: 0 auto; }
+  .error {
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 8px clamp(16px, 3vw, 32px);
+    background: var(--warn-bg); color: var(--warn); font-weight: 700;
+  }
+  .error span { flex: 1; }
+</style>

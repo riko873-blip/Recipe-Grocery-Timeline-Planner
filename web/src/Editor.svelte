@@ -1,0 +1,197 @@
+<script>
+  import { untrack } from 'svelte';
+  import { canPaste, parseLine } from '#api';
+  import { app, addToMeal, attempt, saveRecipe } from './lib/store.svelte.js';
+  import { buildPlan, duration } from './lib/schedule.js';
+  import Chart from './Chart.svelte';
+  import Icon from './Icon.svelte';
+
+  let { source } = $props();
+  const key = untrack(() => source.id ?? 'new');
+  // Edits live in the store until saved, so looking at another screen is safe.
+  untrack(() => { app.drafts[key] ??= $state.snapshot(source); });
+  const draft = $derived(app.drafts[key]);
+
+  const plan = $derived(buildPlan([{ recipe: { ...draft, id: draft.id ?? 0 } }]));
+  const usedIds = $derived(new Set(draft.steps.flatMap((s) => s.ingredients)));
+  const loose = $derived(draft.ingredients.filter((i) => !usedIds.has(i.id)));
+  const guesses = $derived(draft.steps.filter((s) => s.estimated).length);
+  const valid = $derived(
+    draft.title.trim() && draft.servings > 0 && draft.steps.length > 0 && draft.steps.every((s) => s.title.trim() && s.minutes >= 1),
+  );
+
+  const nameOf = (id) => draft.ingredients.find((i) => i.id === id)?.name;
+  const newId = (list, letter) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)) || 0)) + 1}`;
+
+  function use(step, id) {
+    if (id && !step.ingredients.includes(id)) step.ingredients.push(id);
+  }
+  function addStep(index) {
+    const after = draft.steps[index];
+    const step = { id: newId(draft.steps, 's'), title: 'New step', text: '', kind: 'hands', minutes: 5, estimated: false, temp: null, preheat: false, ingredients: [], feeds: after.feeds };
+    after.feeds = step.id;
+    draft.steps.splice(index + 1, 0, step);
+  }
+  function removeStep(index) {
+    const [gone] = draft.steps.splice(index, 1);
+    for (const step of draft.steps) if (step.feeds === gone.id) step.feeds = gone.feeds;
+  }
+  /** Folds a step into the one it leads to. */
+  function joinNext(index) {
+    const step = draft.steps[index];
+    const next = draft.steps.find((s) => s.id === step.feeds);
+    next.text = [step.text, next.text].filter(Boolean).join(' ');
+    next.minutes += step.minutes;
+    next.estimated ||= step.estimated;
+    next.ingredients = [...new Set([...step.ingredients, ...next.ingredients])];
+    removeStep(index);
+  }
+  async function rewrite(ingredient, text) {
+    if (!text.trim() || text === ingredient.raw) return;
+    const parsed = await attempt(() => parseLine(text));
+    if (parsed) Object.assign(ingredient, parsed);
+  }
+  async function addIngredient(event) {
+    event.preventDefault();
+    const field = event.target.elements.line;
+    const parsed = await attempt(() => parseLine(field.value));
+    if (!parsed) return;
+    draft.ingredients.push({ id: newId(draft.ingredients, 'i'), section: '', ...parsed });
+    field.value = '';
+  }
+  function removeIngredient(id) {
+    draft.ingredients = draft.ingredients.filter((i) => i.id !== id);
+    for (const step of draft.steps) step.ingredients = step.ingredients.filter((i) => i !== id);
+  }
+  async function save() {
+    const isNew = !draft.id;
+    const saved = await saveRecipe(draft);
+    if (!saved) return;
+    delete app.drafts[key];
+    if (isNew) {
+      app.paste = { title: '', servings: 4, ingredients: '', instructions: '' };
+      addToMeal(saved);
+    }
+    location.hash = isNew || app.meal.items.some((i) => i.recipe_id === saved.id) ? 'meal' : 'recipes';
+  }
+  function cancel() {
+    delete app.drafts[key];
+    location.hash = draft?.id ? 'recipes' : 'add';
+  }
+</script>
+
+{#if draft}
+<div class="stack">
+  <div>
+    <h1>{draft.id ? 'Edit recipe' : 'Check the recipe'}</h1>
+    <p class="quiet">
+      {draft.steps.length} steps, {duration(plan.total)} in all.
+      {guesses ? `${guesses} ${guesses === 1 ? 'time is' : 'times are'} estimated, marked with ~.` : 'All times are set.'}
+    </p>
+  </div>
+  <div class="names">
+    <label>Recipe name <input bind:value={draft.title} maxlength="120" /></label>
+    <label>Serves <input type="number" min="1" max="500" step="any" bind:value={draft.servings} /></label>
+  </div>
+
+  <section class="card"><Chart {plan} onpick={(t) => document.getElementById(`step-${t.step.id}`)?.scrollIntoView({ block: 'center' })} /></section>
+
+  {#if loose.length}
+    <section class="card stack todo">
+      <h2>{loose.length === 1 ? 'One ingredient isn’t' : `${loose.length} ingredients aren’t`} in a step yet</h2>
+      {#each loose as ingredient (ingredient.id)}
+        <label>{ingredient.raw}
+          <select value="" onchange={(e) => use(draft.steps.find((s) => s.id === e.target.value), ingredient.id)}>
+            <option value="">Choose the step that uses it…</option>
+            {#each draft.steps as step, n (step.id)}<option value={step.id}>{n + 1}. {step.title}</option>{/each}
+          </select>
+        </label>
+      {/each}
+    </section>
+  {/if}
+
+  <h2>Steps</h2>
+  <ol>
+    {#each draft.steps as step, n (step.id)}
+      <li class="card {step.kind}" id="step-{step.id}">
+        <div class="fields">
+          <label class="wide">Step {n + 1} <input bind:value={step.title} maxlength="80" /></label>
+          <label>{step.estimated ? '~ Minutes (estimate)' : 'Minutes'}
+            <input type="number" inputmode="numeric" min="1" max="10080" value={step.minutes}
+              onchange={(e) => { step.minutes = Math.min(10080, Math.max(1, Math.round(Number(e.target.value)) || 1)); step.estimated = false; e.target.value = step.minutes; }} />
+          </label>
+          <label>Type
+            <select bind:value={step.kind} onchange={() => { if (step.kind !== 'oven') { step.temp = null; step.preheat = false; } }}>
+              <option value="hands">Hands-on</option><option value="oven">Oven</option><option value="wait">Hands-off</option>
+            </select>
+          </label>
+          {#if step.kind === 'oven'}
+            <label>Oven °F <input type="number" inputmode="numeric" min="100" max="600" value={step.temp} onchange={(e) => (step.temp = Math.round(Number(e.target.value)) || null)} /></label>
+          {/if}
+          <label>Then
+            <select value={step.feeds ?? ''} onchange={(e) => (step.feeds = e.target.value || null)}>
+              {#each draft.steps.slice(n + 1) as later, k (later.id)}<option value={later.id}>{n + k + 2}. {later.title}</option>{/each}
+              <option value="">Serve</option>
+            </select>
+          </label>
+        </div>
+        <textarea rows="2" bind:value={step.text} aria-label="What to do in step {n + 1}"></textarea>
+        <div class="row">
+          {#each step.ingredients as id (id)}
+            <button class="chip" onclick={() => (step.ingredients = step.ingredients.filter((i) => i !== id))} aria-label="Take {nameOf(id)} out of this step">{nameOf(id)} <Icon name="close" size={14} /></button>
+          {/each}
+          <select class="pick" value="" aria-label="Add an ingredient to step {n + 1}" onchange={(e) => { use(step, e.target.value); e.target.value = ''; }}>
+            <option value="">Add ingredient…</option>
+            {#each draft.ingredients.filter((i) => !step.ingredients.includes(i.id)) as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
+          </select>
+        </div>
+        <div class="row">
+          <button class="button" onclick={() => addStep(n)}>Add step after</button>
+          {#if step.feeds}<button class="button" onclick={() => joinNext(n)}>Join with next</button>{/if}
+          <button class="button danger" disabled={draft.steps.length === 1} onclick={() => removeStep(n)}>Delete step</button>
+        </div>
+      </li>
+    {/each}
+  </ol>
+
+  <h2>Ingredients</h2>
+  <ul>
+    {#each draft.ingredients as ingredient (ingredient.id)}
+      <li>
+        <input value={ingredient.raw} aria-label="Ingredient" disabled={!canPaste} onchange={(e) => rewrite(ingredient, e.target.value)} />
+        <button class="button icon-button" aria-label="Delete {ingredient.name}" onclick={() => removeIngredient(ingredient.id)}><Icon name="close" /></button>
+      </li>
+    {/each}
+  </ul>
+  {#if canPaste}
+    <form class="add" onsubmit={addIngredient}>
+      <label>Another ingredient <input name="line" required maxlength="500" /></label>
+      <button class="button">Add</button>
+    </form>
+  {/if}
+
+  <div class="save">
+    <button class="button main" disabled={!valid} onclick={save}>{draft.id ? 'Save recipe' : 'Save and add to meal'}</button>
+    <button class="button" onclick={cancel}>{draft.id ? 'Discard changes' : 'Back to pasting'}</button>
+  </div>
+</div>
+{/if}
+
+<style>
+  .names { display: grid; grid-template-columns: 1fr 110px; gap: 16px; max-width: 640px; }
+  ol, ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  ol > li { display: grid; gap: 10px; border-top: 5px solid var(--hands); scroll-margin: 20px; }
+  ol > li.oven { border-top-color: var(--oven); }
+  ol > li.wait { border-top-color: #e0a030; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .wide { grid-column: span 2; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 0; border-radius: 8px; background: var(--leaf); color: var(--leaf-ink); cursor: pointer; }
+  .pick { width: auto; }
+  .todo { border-color: var(--warn); }
+  .todo label { max-width: 520px; }
+  ul { gap: 8px; max-width: 640px; }
+  ul li { display: grid; grid-template-columns: 1fr 44px; gap: 8px; }
+  .add { display: flex; gap: 8px; align-items: end; max-width: 640px; }
+  .add label { flex: 1; }
+  .save { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--line); z-index: 5; }
+</style>
