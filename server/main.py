@@ -3,11 +3,11 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from . import db
+from . import db, groceries
 from .ingredients import parse_ingredients, parse_line
 from .links import LinkError, import_link
 from .steps import parse_steps
@@ -76,6 +76,81 @@ class Meal(BaseModel):
     accepted: list[str] = []
 
 
+Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Text = Annotated[str, StringConstraints(max_length=1000)]
+
+
+class TickChange(BaseModel):
+    op: Literal["tick"]
+    key: Key
+    bought: dict[str, float] | None = None
+
+
+class AddChange(BaseModel):
+    op: Literal["add"]
+    id: Key
+    text: Key
+    section: Key
+
+
+class DoneChange(BaseModel):
+    op: Literal["done"]
+    id: Key
+    on: bool
+
+
+class RemoveChange(BaseModel):
+    op: Literal["remove"]
+    id: Key
+
+
+class StapleChange(BaseModel):
+    op: Literal["staple"]
+    key: Key
+    on: bool
+
+
+class SectionChange(BaseModel):
+    op: Literal["section"]
+    key: Key
+    section: Key
+
+
+class NameChange(BaseModel):
+    op: Literal["same", "split"]
+    key: Key
+    to: Key
+
+
+class ClearChange(BaseModel):
+    op: Literal["clear"]
+
+
+Change = Annotated[
+    TickChange | AddChange | DoneChange | RemoveChange | StapleChange | SectionChange | NameChange | ClearChange,
+    Field(discriminator="op"),
+]
+
+
+class Changes(BaseModel):
+    changes: list[Change] = Field(max_length=2000)
+
+
+class PrintLine(BaseModel):
+    text: Text
+    note: Text = ""
+
+
+class PrintGroup(BaseModel):
+    name: Text
+    lines: list[PrintLine] = Field(max_length=1000)
+
+
+class PrintList(BaseModel):
+    title: Text = ""
+    groups: list[PrintGroup] = Field(max_length=50)
+
+
 class Pasted(BaseModel):
     ingredients: str = Field(default="", max_length=50_000)
     instructions: str = Field(default="", max_length=100_000)
@@ -140,6 +215,23 @@ def meal() -> dict:
 @app.put("/api/meal")
 def update_meal(new: Meal) -> dict:
     return db.save_meal(new.model_dump())
+
+
+@app.get("/api/state")
+def state(since: int | None = None) -> dict:
+    """Asked every few seconds by open screens, so it stays small when nothing changed."""
+    return db.everything(since)
+
+
+@app.post("/api/groceries")
+def change_groceries(new: Changes) -> dict:
+    return db.change_groceries([c.model_dump() for c in new.changes])
+
+
+@app.post("/api/groceries/pdf")
+def groceries_pdf(printed: PrintList) -> Response:
+    pdf = groceries.make_pdf(printed.title, [g.model_dump() for g in printed.groups])
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="groceries.pdf"'})
 
 
 WEB = Path(__file__).parent.parent / "web" / "dist"

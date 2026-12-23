@@ -49,4 +49,4 @@ def test_first_requests_on_a_new_database_can_overlap(tmp_path, monkeypatch):
     for n in range(20):
         monkeypatch.setattr(db, "PATH", str(tmp_path / f"{n}.db"))
         with ThreadPoolExecutor(8) as pool:
-            list(pool.map(lambda _: (db.list_recipes(), db.get_meal(), db.save_meal(db.EMPTY_MEAL)), range(8)))
+            list(pool.map(lambda _: (db.everything(), db.get_meal(), db.save_meal(db.EMPTY_MEAL)), range(8)))

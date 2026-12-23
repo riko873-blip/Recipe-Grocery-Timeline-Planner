@@ -1,4 +1,5 @@
 // Stands in for the server in the shareable preview. Changes stay in this browser.
+import { apply, EMPTY } from './groceries.js';
 import samples from '../preview-recipes.json';
 
 const KEY = 'meal-timeline-preview-1';
@@ -7,11 +8,11 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved) return saved;
+    if (saved) return { ...saved, groceries: saved.groceries ?? copy(EMPTY) };
   } catch {
     // Storage may be blocked: start fresh.
   }
-  return { recipes: copy(samples.recipes), meal: copy(samples.meal) };
+  return { recipes: copy(samples.recipes), meal: copy(samples.meal), groceries: copy(EMPTY) };
 }
 const data = load();
 function store() {
@@ -27,7 +28,7 @@ const noServer = async () => {
 };
 
 export const canPaste = false;
-export const listRecipes = async () => copy(data.recipes);
+export const getState = async (since) => (since == null ? { version: 1, ...copy(data) } : { version: 1 });
 export async function saveRecipe(recipe) {
   const saved = { ...copy(recipe), id: recipe.id ?? Math.max(0, ...data.recipes.map((r) => r.id)) + 1 };
   data.recipes = [...data.recipes.filter((r) => r.id !== saved.id), saved];
@@ -39,12 +40,17 @@ export async function deleteRecipe(id) {
   data.meal.items = data.meal.items.filter((i) => i.recipe_id !== id);
   store();
 }
-export const getMeal = async () => copy(data.meal);
 export async function saveMeal(meal) {
   data.meal = copy(meal);
   store();
   return copy(meal);
 }
+export async function changeGroceries(changes) {
+  changes.forEach((change) => apply(data.groceries, change));
+  store();
+  return copy(data.groceries);
+}
+export const groceriesPdf = noServer;
 export const parseRecipe = noServer;
 export const importLink = noServer;
 export const parseLine = noServer;

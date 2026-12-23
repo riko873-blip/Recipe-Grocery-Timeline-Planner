@@ -2,7 +2,7 @@
 
 Combines several recipes into one chart, counted back from a serving time. Ingredients sit in rows on the left, and step boxes merge to the right until everything is served.
 
-Recipes come from a web link or are pasted in as text. The grocery list, the homepi install and photos come later. There is no login yet, so keep it on your own machine until the install stage adds one.
+Recipes come from a web link or are pasted in as text. The meal also makes a grocery list, sorted by store section and shared between phones. The homepi install and photos come later. There is no login yet, so keep it on your own machine until the install stage adds one.
 
 ## Run it
 
@@ -33,6 +33,9 @@ cd web && npm test
 | `server/steps.py` | Splits instructions into steps, finds or estimates times, and matches ingredients to steps |
 | `server/main.py`, `server/db.py` | API and SQLite storage |
 | `web/src/lib/schedule.js` | Counts back from serving, finds clashes, lays out the chart |
+| `server/groceries.py` | Applies changes to the grocery list and makes its PDF |
+| `web/src/lib/groceries.js` | Adds up ingredients, picks store sections and suggests names to merge |
+| `web/src/lib/store.svelte.js` | Keeps screens in step with the server, and holds ticks made without a signal |
 | `web/src/lib/units.js` | Scales amounts and shows imperial, then metric |
 | `web/src/*.svelte` | Screens |
 

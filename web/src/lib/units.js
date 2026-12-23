@@ -100,3 +100,34 @@ export function amountText(ingredient, factor = 1) {
 
 export const celsius = (f) => Math.round(((f - 32) * 5) / 9 / 10) * 10;
 export const tempText = (f) => `${f}°F (${celsius(f)}°C)`;
+
+/** An amount in its base unit: { kind: 'g' | 'ml' | 'n:clove', value }. */
+export function baseAmount({ qty, unit }, size = '') {
+  if (GRAMS[unit]) return { kind: 'g', value: qty * GRAMS[unit] };
+  if (ML[unit]) return { kind: 'ml', value: qty * ML[unit] };
+  return { kind: `n:${unit}${size ? `|${size}` : ''}`, value: qty };
+}
+
+/** Text for added-up amounts. `units` holds the units the recipes used, by kind. */
+export function totalText(total, units) {
+  return Object.entries(total)
+    .map(([kind, value]) => {
+      if (kind.startsWith('n:')) {
+        const [unit, size] = kind.slice(2).split('|');
+        return amountText({ amounts: [{ qty: value, unit }], size });
+      }
+      const table = kind === 'g' ? GRAMS : ML;
+      const used = [...units[kind]];
+      // All metric: keep exact grams. One shared unit: keep it. Otherwise pick a sensible one.
+      let unit = kind;
+      if (!used.every((u) => METRIC.has(u))) {
+        unit = used.length === 1 ? used[0] : (kind === 'g' ? imperialWeight : imperialVolume)(value)[1];
+        if (used.length === 1) return amountText({ amounts: [{ qty: value / table[unit], unit }] }, tooMany(value / table[unit], unit) ? 1.0000001 : 1);
+      }
+      return amountText({ amounts: [{ qty: value / table[unit], unit }] });
+    })
+    .join(' + ');
+}
+
+/** 24 tbsp or 40 oz is better read in a bigger unit. */
+const tooMany = (qty, unit) => ({ tsp: 6, tbsp: 8, oz: 16, 'fl oz': 16, cup: 16 })[unit] <= qty;

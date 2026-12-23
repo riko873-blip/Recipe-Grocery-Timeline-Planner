@@ -1,7 +1,8 @@
 <script>
-  import { app, load } from './lib/store.svelte.js';
+  import { app, keepInStep, load } from './lib/store.svelte.js';
   import Meal from './Meal.svelte';
   import Recipes from './Recipes.svelte';
+  import Groceries from './Groceries.svelte';
   import AddRecipe from './AddRecipe.svelte';
   import Editor from './Editor.svelte';
   import Icon from './Icon.svelte';
@@ -11,6 +12,7 @@
   const recipe = $derived(editing === 'new' ? app.drafts.new : app.recipes.find((r) => String(r.id) === editing));
 
   load();
+  $effect(keepInStep);
 
   function changed() {
     page = location.hash.slice(1) || 'meal';
@@ -24,7 +26,8 @@
   <span class="name">Meal timeline</span>
   <nav aria-label="Main">
     <a href="#meal" aria-current={page === 'meal' ? 'page' : undefined}>Meal chart</a>
-    <a href="#recipes" aria-current={page !== 'meal' ? 'page' : undefined}>Recipes</a>
+    <a href="#groceries" aria-current={page === 'groceries' ? 'page' : undefined}>Groceries</a>
+    <a href="#recipes" aria-current={page !== 'meal' && page !== 'groceries' ? 'page' : undefined}>Recipes</a>
   </nav>
 </header>
 
@@ -42,6 +45,8 @@
     {#if !app.error}<p class="quiet">Loading your recipes…</p>{/if}
   {:else if page === 'recipes'}
     <Recipes />
+  {:else if page === 'groceries'}
+    <Groceries />
   {:else if page === 'add'}
     <AddRecipe />
   {:else if editing && recipe}
@@ -64,6 +69,7 @@
     display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; color: #fff; text-decoration: none; font-weight: 700;
   }
   nav a:hover { background: #7c2a0f; }
+  @media (max-width: 480px) { header { justify-content: center; } nav a { padding: 0 11px; } }
   nav a[aria-current] { background: var(--paper); color: var(--accent); }
   nav a:focus-visible { outline-color: #fff; }
   main { padding: 24px clamp(16px, 3vw, 32px) 64px; max-width: 1500px; margin: 0 auto; }

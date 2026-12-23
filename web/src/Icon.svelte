@@ -7,6 +7,7 @@
     warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     plus: '<path d="M5 12h14M12 5v14"/>',
+    more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     minus: '<path d="M5 12h14"/>',
   };
   let { name, size = 18 } = $props();
