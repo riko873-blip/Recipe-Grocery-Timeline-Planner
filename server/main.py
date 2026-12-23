@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from . import db
 from .ingredients import parse_ingredients, parse_line
+from .links import LinkError, import_link
 from .steps import parse_steps
 
 app = FastAPI(title="Meal timeline")
@@ -47,6 +48,7 @@ class Step(BaseModel):
 class Recipe(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     servings: float = Field(gt=0, le=500)
+    source: str = Field(default="", max_length=2000, pattern=r"^(https?://.*)?$")
     ingredients: list[Ingredient]
     steps: list[Step] = Field(min_length=1)
 
@@ -79,6 +81,10 @@ class Pasted(BaseModel):
     instructions: str = Field(default="", max_length=100_000)
 
 
+class Link(BaseModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
 class Line(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
@@ -87,6 +93,14 @@ class Line(BaseModel):
 def parse(pasted: Pasted) -> dict:
     ingredients = parse_ingredients(pasted.ingredients)
     return {"ingredients": ingredients, "steps": parse_steps(pasted.instructions, ingredients)}
+
+
+@app.post("/api/import")
+def import_recipe(link: Link) -> dict:
+    try:
+        return import_link(link.url)
+    except LinkError as problem:
+        raise HTTPException(422, str(problem)) from None
 
 
 @app.post("/api/parse-line")

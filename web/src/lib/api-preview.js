@@ -46,4 +46,5 @@ export async function saveMeal(meal) {
   return copy(meal);
 }
 export const parseRecipe = noServer;
+export const importLink = noServer;
 export const parseLine = noServer;

@@ -1,12 +1,17 @@
 import * as api from '#api';
 import { defaultServe } from './schedule.js';
 
+/** What is in the Add recipe boxes. */
+export function emptyPaste() {
+  return { url: '', source: '', title: '', servings: 4, ingredients: '', instructions: '' };
+}
+
 export const app = $state({
   ready: false,
   error: '',
   recipes: [],
   meal: { serve_at: null, items: [], accepted: [] },
-  paste: { title: '', servings: 4, ingredients: '', instructions: '' },
+  paste: emptyPaste(),
   drafts: {}, // unsaved edits by recipe id, so changing screens loses nothing
 });
 

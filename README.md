@@ -2,7 +2,7 @@
 
 Combines several recipes into one chart, counted back from a serving time. Ingredients sit in rows on the left, and step boxes merge to the right until everything is served.
 
-This is stage 1: recipes are pasted in as text. Web links, the grocery list, the homepi install and photos come later. There is no login yet, so keep it on your own machine until the install stage adds one.
+Recipes come from a web link or are pasted in as text. The grocery list, the homepi install and photos come later. There is no login yet, so keep it on your own machine until the install stage adds one.
 
 ## Run it
 
@@ -28,6 +28,7 @@ cd web && npm test
 
 | Part | Job |
 | --- | --- |
+| `server/links.py` | Fetches a recipe page and finds the recipe in it. Refuses addresses on the home network |
 | `server/ingredients.py` | Splits ingredient lines into amount, unit and name |
 | `server/steps.py` | Splits instructions into steps, finds or estimates times, and matches ingredients to steps |
 | `server/main.py`, `server/db.py` | API and SQLite storage |

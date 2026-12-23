@@ -1,7 +1,7 @@
 <script>
   import { untrack } from 'svelte';
   import { canPaste, parseLine } from '#api';
-  import { app, addToMeal, attempt, saveRecipe } from './lib/store.svelte.js';
+  import { app, addToMeal, attempt, emptyPaste, saveRecipe } from './lib/store.svelte.js';
   import { buildPlan, duration } from './lib/schedule.js';
   import Chart from './Chart.svelte';
   import Icon from './Icon.svelte';
@@ -69,7 +69,7 @@
     if (!saved) return;
     delete app.drafts[key];
     if (isNew) {
-      app.paste = { title: '', servings: 4, ingredients: '', instructions: '' };
+      app.paste = emptyPaste();
       addToMeal(saved);
     }
     location.hash = isNew || app.meal.items.some((i) => i.recipe_id === saved.id) ? 'meal' : 'recipes';
@@ -88,6 +88,7 @@
       {draft.steps.length} steps, {duration(plan.total)} in all.
       {guesses ? `${guesses} ${guesses === 1 ? 'time is' : 'times are'} estimated, marked with ~.` : 'All times are set.'}
     </p>
+    {#if draft.source}<p><a href={draft.source} target="_blank" rel="noreferrer">Original recipe at {new URL(draft.source).hostname.replace(/^www\./, '')}</a></p>{/if}
   </div>
   <div class="names">
     <label>Recipe name <input bind:value={draft.title} maxlength="120" /></label>

@@ -24,4 +24,5 @@ export const deleteRecipe = (id) => call('DELETE', `/recipes/${id}`);
 export const getMeal = () => call('GET', '/meal');
 export const saveMeal = (meal) => call('PUT', '/meal', meal);
 export const parseRecipe = (ingredients, instructions) => call('POST', '/parse', { ingredients, instructions });
+export const importLink = (url) => call('POST', '/import', { url });
 export const parseLine = (text) => call('POST', '/parse-line', { text });

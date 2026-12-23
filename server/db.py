@@ -40,7 +40,7 @@ def list_recipes() -> list[dict]:
 
 
 def save_recipe(recipe: dict, recipe_id: int | None = None) -> dict | None:
-    body = json.dumps({"ingredients": recipe["ingredients"], "steps": recipe["steps"]})
+    body = json.dumps({"source": recipe["source"], "ingredients": recipe["ingredients"], "steps": recipe["steps"]})
     with connect() as db:
         if recipe_id is None:
             row = db.execute(
