@@ -64,7 +64,7 @@ def test_a_page_without_a_recipe():
 
 
 @pytest.mark.parametrize("url", [
-    "http://192.168.1.16:9925", "http://127.0.0.1/", "http://[::1]/", "http://169.254.169.254/", "http://100.100.1.2/",
+    "http://192.168.1.20:9925", "http://127.0.0.1/", "http://[::1]/", "http://169.254.169.254/", "http://100.100.1.2/",
     "https://router.example.com/",
 ])  # fmt: skip
 def test_home_network_is_off_limits(url):
