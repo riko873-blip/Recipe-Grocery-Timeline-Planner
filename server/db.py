@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS recipes (
 CREATE TABLE IF NOT EXISTS meals (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS groceries (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS changes (id INTEGER PRIMARY KEY CHECK (id = 1), count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pictures (
+  name TEXT PRIMARY KEY, data BLOB NOT NULL, added TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY CHECK (id = 1), salt TEXT NOT NULL, hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, until INTEGER NOT NULL);
 INSERT OR IGNORE INTO changes VALUES (1, 0);
@@ -56,8 +59,16 @@ def list_recipes() -> list[dict]:
 
 
 def save_recipe(recipe: dict, recipe_id: int | None = None) -> dict | None:
-    body = json.dumps({"source": recipe["source"], "ingredients": recipe["ingredients"], "steps": recipe["steps"]})
+    body = {"source": recipe["source"], "ingredients": recipe["ingredients"], "steps": recipe["steps"]}
+    image = recipe.get("image")
     with connect(write=True) as db:
+        if image is None and recipe_id is not None:
+            # This screen was opened before the recipe got its picture, so keep that.
+            old = db.execute("SELECT body FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+            image = json.loads(old["body"]).get("image") if old else None
+        if image is not None:
+            body["image"] = image
+        body = json.dumps(body)
         if recipe_id is None:
             row = db.execute(
                 "INSERT INTO recipes (title, servings, body) VALUES (?, ?, ?) RETURNING *",
@@ -70,6 +81,15 @@ def save_recipe(recipe: dict, recipe_id: int | None = None) -> dict | None:
                 (recipe["title"], recipe["servings"], body, recipe_id),
             ).fetchone()
         return _recipe(row) if row else None
+
+
+def set_image(recipe_id: int, image: str) -> None:
+    """Give a recipe its first picture, leaving everything else in it alone."""
+    with connect(write=True) as db:
+        row = db.execute("SELECT body FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+        body = json.loads(row["body"]) if row else {"image": ""}
+        if "image" not in body:
+            db.execute("UPDATE recipes SET body = ? WHERE id = ?", (json.dumps({**body, "image": image}), recipe_id))
 
 
 def _load(db, table: str, empty: dict) -> dict:

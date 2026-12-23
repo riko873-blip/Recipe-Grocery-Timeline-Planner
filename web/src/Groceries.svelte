@@ -6,7 +6,9 @@
   import Icon from './Icon.svelte';
 
   const dishes = $derived(mealDishes(app.meal, app.recipes));
-  const items = $derived(buildList(dishes, app.groceries));
+  const all = $derived(buildList(dishes, app.groceries));
+  const items = $derived(all.filter((i) => !i.gone));
+  const deleted = $derived(all.filter((i) => i.gone));
   const groups = $derived(bySection(items, app.groceries.extras));
   const pairs = $derived(suggestions(items, app.groceries));
   const toBuy = $derived([...items.filter((i) => !i.staple), ...app.groceries.extras]);
@@ -27,6 +29,23 @@
     changeGroceries({ op: 'add', id, text, section: sectionFor(text) });
     extra = '';
   }
+  let undo = $state.raw(null); // the last delete: { name, changes that put it back }
+  let undoTimer;
+  function remove(name, change, ...back) {
+    changeGroceries(change);
+    undo = { name, back };
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => (undo = null), 10000);
+  }
+  const removeItem = (item) =>
+    remove(item.name, { op: 'hide', key: item.key, recipes: item.recipes }, { op: 'hide', key: item.key, recipes: null });
+  const removeExtra = ({ id, text, section, done }) =>
+    remove(text, { op: 'remove', id }, { op: 'add', id, text, section }, ...(done ? [{ op: 'done', id, on: true }] : []));
+  function putBack() {
+    undo.back.forEach(changeGroceries);
+    undo = null;
+  }
+  $effect(() => () => clearTimeout(undoTimer));
   const tick = (item) => changeGroceries({ op: 'tick', key: item.key, bought: item.done ? null : { ...item.total } });
 
   async function copy() {
@@ -74,7 +93,7 @@
   </div>
 
   {#if app.offline}
-    <p class="offline" role="status"><Icon name="warn" /> No connection. Your ticks are kept here and sent when it’s back.</p>
+    <p class="offline" role="status"><Icon name="warn" /> No connection. Your changes are kept here and sent when it’s back.</p>
   {/if}
 
   <form class="add" onsubmit={add}>
@@ -110,6 +129,7 @@
               </span>
             </label>
             <button class="options" aria-label="Options for {item.name}" aria-expanded={open === item.key} onclick={() => (open = open === item.key ? null : item.key)}><Icon name="more" /></button>
+            <button class="options" aria-label="Delete {item.name}" onclick={() => removeItem(item)}><Icon name="trash" /></button>
             {#if open === item.key}
               <div class="detail">
                 {#if !item.staple}
@@ -128,24 +148,38 @@
           </li>
         {/each}
         {#each group.extras as item (item.id)}
-          <li class={{ done: item.done }}>
+          <li class={['extra', { done: item.done }]}>
             <label>
               <input type="checkbox" checked={item.done} onchange={() => changeGroceries({ op: 'done', id: item.id, on: !item.done })} />
               <span><span class="what">{item.text}</span><span class="from">Added by you</span></span>
             </label>
-            <button class="options" aria-label="Remove {item.text}" onclick={() => changeGroceries({ op: 'remove', id: item.id })}><Icon name="close" /></button>
+            <button class="options" aria-label="Delete {item.text}" onclick={() => removeExtra(item)}><Icon name="trash" /></button>
           </li>
         {/each}
       </ul>
     </section>
   {/each}
 
+  {#if deleted.length}
+    <details class="card check">
+      <summary>Deleted ({deleted.length})</summary>
+      <ul>
+        {#each deleted as item (item.key)}
+          <li class="back">
+            <span>{item.name}</span>
+            <button class="button" aria-label="Put {item.name} back" onclick={() => changeGroceries({ op: 'hide', key: item.key, recipes: null })}>Put back</button>
+          </li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+
   {#if groups.length}
     <div class="row">
       <button class="button" onclick={copy}>Copy as text</button>
       {#if canPaste}<button class="button" disabled={making} onclick={savePdf}>{making ? 'Making the PDF…' : 'Save as PDF'}</button>{/if}
       {#if clearing}
-        <span>Untick everything and remove your bought extras?</span>
+        <span>Untick everything, bring back deleted ingredients and remove your bought extras?</span>
         <button class="button danger" onclick={() => { changeGroceries({ op: 'clear' }); clearing = false; }}>Clear</button>
         <button class="button" onclick={() => (clearing = false)}>Keep</button>
       {:else}
@@ -155,6 +189,10 @@
     <p role="status">{note}</p>
     {#if copyBox}<textarea rows="10" readonly value={copyBox} aria-label="Grocery list as text" onfocus={(e) => e.target.select()}></textarea>{/if}
   {/if}
+
+  <div class="undo" role="status">
+    {#if undo}<span>Deleted {undo.name}</span><button class="button" onclick={putBack}>Undo</button>{/if}
+  </div>
 </div>
 
 <style>
@@ -165,8 +203,14 @@
   .card { padding: 12px 6px 4px 14px; }
   .check { background: none; border-style: dashed; }
   ul { list-style: none; margin: 4px 0 0; padding: 0; }
-  li { display: grid; grid-template-columns: 1fr 44px; border-top: 1px solid var(--line); }
+  li { display: grid; grid-template-columns: 1fr 40px 40px; border-top: 1px solid var(--line); }
   li > label { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: center; min-height: 52px; padding: 7px 0; font-weight: 400; font-size: 1rem; cursor: pointer; }
+  .extra > label { grid-column: span 2; }
+  .back { grid-template-columns: 1fr auto; align-items: center; padding: 4px 8px 4px 0; }
+  summary { min-height: 44px; padding: 8px 0; cursor: pointer; font-weight: 700; color: var(--quiet); }
+  .undo { position: sticky; bottom: 12px; z-index: 5; }
+  .undo:not(:empty) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 10px; background: var(--ink); color: #fff; }
+  .undo span { overflow-wrap: anywhere; }
   input[type='checkbox'] { width: 26px; height: 26px; min-height: 0; margin: 0; accent-color: var(--leaf-edge); cursor: pointer; }
   li span span { display: block; }
   .what { line-height: 1.35; }

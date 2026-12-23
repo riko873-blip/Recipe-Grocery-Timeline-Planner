@@ -22,7 +22,7 @@
   const start = $derived(at(serve, plan.start));
   const names = $derived(listed(dishes.map((d) => d.recipe.title)));
 
-  const groups = $derived(bySection(buildList(dishes, app.groceries), app.groceries.extras).filter((g) => !g.check));
+  const groups = $derived(bySection(buildList(dishes, app.groceries).filter((i) => !i.gone), app.groceries.extras).filter((g) => !g.check));
   const toBuy = $derived(groups.flatMap((g) => [...g.items, ...g.extras]));
   const left = $derived(toBuy.filter((i) => !i.done));
 

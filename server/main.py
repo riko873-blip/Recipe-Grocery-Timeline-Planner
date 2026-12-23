@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from . import backup, db, groceries, login
+from . import backup, db, groceries, login, pictures
 from .ingredients import parse_ingredients, parse_line
 from .links import LinkError, import_link
 from .steps import parse_steps
@@ -19,6 +19,7 @@ from .steps import parse_steps
 @asynccontextmanager
 async def running(_app):
     stop = backup.start()
+    pictures.start()
     yield
     stop.set()
 
@@ -36,7 +37,7 @@ async def guard(request: Request, call_next):
     response = await call_next(request)
     if not path.startswith("/assets/"):
         # Phones must ask for the page again, or they'd keep an old one after an update.
-        response.headers["Cache-Control"] = "no-cache"
+        response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
 
@@ -76,6 +77,8 @@ class Recipe(BaseModel):
     source: str = Field(default="", max_length=2000, pattern=r"^(https?://.*)?$")
     ingredients: list[Ingredient]
     steps: list[Step] = Field(min_length=1)
+    # "" is no picture. None is not known, so a saved one is left alone.
+    image: str | None = Field(default=None, pattern=r"^(/api/pictures/[0-9a-f]{32}\.jpg)?$")
 
     @model_validator(mode="after")
     def steps_run_forward(self):
@@ -129,6 +132,12 @@ class RemoveChange(BaseModel):
     id: Key
 
 
+class HideChange(BaseModel):
+    op: Literal["hide"]
+    key: Key
+    recipes: Annotated[list[int], Field(max_length=500)] | None = None
+
+
 class StapleChange(BaseModel):
     op: Literal["staple"]
     key: Key
@@ -152,7 +161,7 @@ class ClearChange(BaseModel):
 
 
 Change = Annotated[
-    TickChange | AddChange | DoneChange | RemoveChange | StapleChange | SectionChange | NameChange | ClearChange,
+    TickChange | AddChange | DoneChange | RemoveChange | HideChange | StapleChange | SectionChange | NameChange | ClearChange,
     Field(discriminator="op"),
 ]
 
@@ -228,9 +237,35 @@ def parse(pasted: Pasted) -> dict:
 @app.post("/api/import")
 def import_recipe(link: Link) -> dict:
     try:
-        return import_link(link.url)
+        found = import_link(link.url)
     except LinkError as problem:
         raise HTTPException(422, str(problem)) from None
+    try:
+        found["image"] = pictures.copy_from(found.pop("picture"))
+    except LinkError:
+        found["image"] = None  # the recipe matters more than its picture
+    return found
+
+
+@app.post("/api/picture")
+def get_picture(link: Link) -> dict:
+    """The picture on a recipe's page."""
+    try:
+        image = pictures.from_page(link.url)
+    except LinkError as problem:
+        raise HTTPException(422, f"Couldn’t get the picture. {str(problem).split(' Copy its')[0].split(', or: ')[0]}") from None
+    if not image:
+        raise HTTPException(422, "That page doesn’t name a picture for its recipe.")
+    return {"image": image}
+
+
+@app.get("/api/pictures/{name}")
+def picture(name: str) -> Response:
+    data = pictures.load(name)
+    if not data:
+        raise HTTPException(404, "That picture isn’t here any more")
+    # The name comes from the contents, so a picture never changes.
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 @app.post("/api/parse-line")

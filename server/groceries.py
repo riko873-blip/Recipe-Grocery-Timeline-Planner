@@ -1,12 +1,12 @@
 """Changes to the grocery list, and its PDF.
 
 The list itself is worked out from the meal in web/src/lib/groceries.js. Only what
-people do to it is stored: ticks, extra items, staples, sections and merged names.
+people do to it is stored: ticks, extra and deleted items, staples, sections and merged names.
 """
 
 import unicodedata
 
-EMPTY = {"ticks": {}, "extras": [], "staples": {}, "sections": {}, "same": {}, "apart": []}
+EMPTY = {"ticks": {}, "extras": [], "staples": {}, "sections": {}, "same": {}, "apart": [], "gone": {}}
 
 
 def apply(state: dict, change: dict) -> None:
@@ -29,6 +29,11 @@ def apply(state: dict, change: dict) -> None:
                 extra["done"] = change["on"]
     elif kind == "remove":
         state["extras"] = [e for e in state["extras"] if e["id"] != ident]
+    elif kind == "hide":
+        if change.get("recipes") is not None:
+            state["gone"][key] = change["recipes"]
+        else:
+            state["gone"].pop(key, None)
     elif kind == "staple":
         state["staples"][key] = change["on"]
     elif kind == "section":
@@ -43,6 +48,7 @@ def apply(state: dict, change: dict) -> None:
             state["apart"].append(pair)
     elif kind == "clear":
         state["ticks"] = {}
+        state["gone"] = {}
         state["extras"] = [e for e in state["extras"] if not e["done"]]
 
 
