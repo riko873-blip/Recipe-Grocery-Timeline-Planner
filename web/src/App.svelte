@@ -1,10 +1,12 @@
 <script>
-  import { app, keepInStep, load } from './lib/store.svelte.js';
+  import { hasLogin } from '#api';
+  import { app, keepInStep, load, signOut } from './lib/store.svelte.js';
   import Meal from './Meal.svelte';
   import Recipes from './Recipes.svelte';
   import Groceries from './Groceries.svelte';
   import AddRecipe from './AddRecipe.svelte';
   import Editor from './Editor.svelte';
+  import SignIn from './SignIn.svelte';
   import Icon from './Icon.svelte';
 
   let page = $state(location.hash.slice(1) || 'meal');
@@ -24,24 +26,28 @@
 
 <header>
   <span class="name">Meal timeline</span>
-  <nav aria-label="Main">
-    <a href="#meal" aria-current={page === 'meal' ? 'page' : undefined}>Meal chart</a>
-    <a href="#groceries" aria-current={page === 'groceries' ? 'page' : undefined}>Groceries</a>
-    <a href="#recipes" aria-current={page !== 'meal' && page !== 'groceries' ? 'page' : undefined}>Recipes</a>
-  </nav>
+  {#if !app.signedOut}
+    <nav aria-label="Main">
+      <a href="#meal" aria-current={page === 'meal' ? 'page' : undefined}>Meal chart</a>
+      <a href="#groceries" aria-current={page === 'groceries' ? 'page' : undefined}>Groceries</a>
+      <a href="#recipes" aria-current={page !== 'meal' && page !== 'groceries' ? 'page' : undefined}>Recipes</a>
+    </nav>
+  {/if}
 </header>
 
 {#if app.error}
   <div class="error" role="alert">
     <Icon name="warn" />
     <span>{app.error}</span>
-    {#if !app.ready}<button class="button" onclick={load}>Try again</button>{/if}
+    {#if !app.ready && !app.signedOut}<button class="button" onclick={load}>Try again</button>{/if}
     <button class="button icon-button" aria-label="Dismiss" onclick={() => (app.error = '')}><Icon name="close" /></button>
   </div>
 {/if}
 
 <main>
-  {#if !app.ready}
+  {#if app.signedOut}
+    <SignIn />
+  {:else if !app.ready}
     {#if !app.error}<p class="quiet">Loading your recipes…</p>{/if}
   {:else if page === 'recipes'}
     <Recipes />
@@ -58,6 +64,10 @@
   {/if}
 </main>
 
+{#if hasLogin && app.ready && !app.signedOut}
+  <footer><button class="button" onclick={signOut}>Sign out</button></footer>
+{/if}
+
 <style>
   header {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px;
@@ -72,6 +82,7 @@
   @media (max-width: 480px) { header { justify-content: center; } nav a { padding: 0 11px; } }
   nav a[aria-current] { background: var(--paper); color: var(--accent); }
   nav a:focus-visible { outline-color: #fff; }
+  footer { padding: 0 16px 32px; text-align: center; }
   main { padding: 24px clamp(16px, 3vw, 32px) 64px; max-width: 1500px; margin: 0 auto; }
   .error {
     position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 8px clamp(16px, 3vw, 32px);

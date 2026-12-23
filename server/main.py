@@ -1,18 +1,43 @@
 """Web API, plus the built web app."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from . import db, groceries
+from . import backup, db, groceries, login
 from .ingredients import parse_ingredients, parse_line
 from .links import LinkError, import_link
 from .steps import parse_steps
 
-app = FastAPI(title="Meal timeline")
+
+@asynccontextmanager
+async def running(_app):
+    stop = backup.start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Meal timeline", lifespan=running, docs_url=None, redoc_url=None, openapi_url=None)
+OPEN = {"/api/login", "/api/health"}  # everything else under /api needs the password
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    path = request.scope["path"]
+    if path.startswith("/api") and path not in OPEN:
+        if not await run_in_threadpool(login.signed_in, request.cookies.get(login.COOKIE)):
+            return JSONResponse({"detail": "Sign in first."}, 401)
+    response = await call_next(request)
+    if not path.startswith("/assets/"):
+        # Phones must ask for the page again, or they'd keep an old one after an update.
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 class Amount(BaseModel):
@@ -162,6 +187,36 @@ class Link(BaseModel):
 
 class Line(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class Password(BaseModel):
+    password: str = Field(max_length=200)
+
+
+@app.post("/api/login", status_code=204)
+def sign_in(given: Password, response: Response) -> None:
+    try:
+        token = login.sign_in(given.password)
+    except login.LoginError as problem:
+        raise HTTPException(problem.status, str(problem)) from None
+    # Not marked "secure", because the app is opened over plain http at home.
+    response.set_cookie(login.COOKIE, token, max_age=login.STAYS, httponly=True, samesite="strict")
+
+
+@app.post("/api/logout", status_code=204)
+def sign_out(request: Request, response: Response) -> None:
+    login.sign_out(request.cookies[login.COOKIE])
+    response.delete_cookie(login.COOKIE, httponly=True, samesite="strict")
+
+
+@app.get("/api/health")
+def health() -> dict:
+    with db.connect():
+        pass
+    where = backup.folder()
+    if where and backup.late(where):
+        raise HTTPException(503, "The daily backup has stopped working")
+    return {"ok": True}
 
 
 @app.post("/api/parse")

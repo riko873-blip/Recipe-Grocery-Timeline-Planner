@@ -11,6 +11,7 @@ export const app = $state({
   ready: false,
   error: '',
   offline: false,
+  signedOut: false,
   recipes: [],
   meal: { serve_at: null, items: [], accepted: [] },
   groceries: structuredClone(EMPTY),
@@ -26,7 +27,8 @@ export async function attempt(work) {
     app.error = '';
     return result ?? null;
   } catch (error) {
-    app.error = error.message;
+    if (error.status === 401) app.signedOut = true;
+    else app.error = error.message;
     return undefined;
   }
 }
@@ -57,19 +59,35 @@ export async function load() {
   });
 }
 
+export async function signIn(password) {
+  await api.signIn(password);
+  version = null;
+  app.signedOut = false;
+  app.error = '';
+  await load();
+}
+
+export async function signOut() {
+  // Anything still waiting here can't be sent once this phone is signed out.
+  if (app.unsent.length) await attempt(sendGroceries);
+  if (app.unsent.length || app.signedOut) return;
+  if ((await attempt(api.signOut)) !== undefined) app.signedOut = true;
+}
+
 /** Looks for changes made on the other phone, and sends any still waiting here. */
 export function keepInStep() {
   let stopped = false;
   let timer;
   async function turn() {
     clearTimeout(timer);
-    if (app.ready && !document.hidden) {
+    if (app.ready && !app.signedOut && !document.hidden) {
       try {
         if (app.unsent.length) await sendGroceries();
         else await refresh();
         app.offline = false;
       } catch (error) {
         app.offline = !!error.offline;
+        if (error.status === 401) app.signedOut = true;
       }
     }
     clearTimeout(timer);
@@ -155,7 +173,10 @@ export function changeGroceries(change) {
   apply(app.groceries, change);
   app.unsent.push(change);
   keepUnsent();
-  sendGroceries().then(() => (app.offline = false), (error) => (app.offline = !!error.offline));
+  sendGroceries().then(() => (app.offline = false), (error) => {
+    app.offline = !!error.offline;
+    if (error.status === 401) app.signedOut = true;
+  });
 }
 
 let sending = null;
@@ -167,7 +188,7 @@ function sendGroceries() {
       try {
         state = await api.changeGroceries(batch);
       } catch (error) {
-        if (error.offline || error.status >= 500) throw error;
+        if (error.offline || error.status === 401 || error.status >= 500) throw error;
         // The server will never take these, so holding on to them would block the rest.
         app.error = `A grocery change couldn’t be saved: ${error.message}`;
       }

@@ -28,6 +28,9 @@ const noServer = async () => {
 };
 
 export const canPaste = false;
+export const hasLogin = false;
+export const signIn = noServer;
+export const signOut = noServer;
 export const getState = async (since) => (since == null ? { version: 1, ...copy(data) } : { version: 1 });
 export async function saveRecipe(recipe) {
   const saved = { ...copy(recipe), id: recipe.id ?? Math.max(0, ...data.recipes.map((r) => r.id)) + 1 };

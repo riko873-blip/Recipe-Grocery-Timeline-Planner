@@ -1,16 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
-import pytest
-from fastapi.testclient import TestClient
 
 from server import db
-from server.main import app
-
-
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "PATH", str(tmp_path / "meals.db"))
-    return TestClient(app)
 
 
 def recipe(client):

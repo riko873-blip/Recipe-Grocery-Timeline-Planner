@@ -21,6 +21,9 @@ async function call(method, path, body) {
 }
 
 export const canPaste = true;
+export const hasLogin = true;
+export const signIn = (password) => call('POST', '/login', { password });
+export const signOut = () => call('POST', '/logout');
 /** Everything, or only { version } if nothing changed since that version. */
 export const getState = (since) => call('GET', since == null ? '/state' : `/state?since=${since}`);
 export const saveRecipe = (r) => (r.id ? call('PUT', `/recipes/${r.id}`, r) : call('POST', '/recipes', r));

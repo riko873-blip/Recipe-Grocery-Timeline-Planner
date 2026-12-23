@@ -3,11 +3,9 @@ import socket
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from server import links
 from server.links import LinkError, fetch, read_page
-from server.main import app
 
 URL = "https://example.com/beans"
 RECIPE = {
@@ -106,7 +104,7 @@ def test_other_failures_are_explained():
         fetch(URL, httpx.MockTransport(slow))
 
 
-def test_api_explains_a_bad_link():
-    reply = TestClient(app).post("/api/import", json={"url": "http://192.168.1.1/"})
+def test_api_explains_a_bad_link(client):
+    reply = client.post("/api/import", json={"url": "http://192.168.1.1/"})
     assert reply.status_code == 422
     assert "your own network" in reply.json()["detail"]
