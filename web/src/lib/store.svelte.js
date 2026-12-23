@@ -4,7 +4,7 @@ import { defaultServe } from './schedule.js';
 
 /** What is in the Add recipe boxes. */
 export function emptyPaste() {
-  return { url: '', source: '', title: '', servings: 4, ingredients: '', instructions: '' };
+  return { url: '', source: '', image: null, title: '', servings: 4, ingredients: '', instructions: '' };
 }
 
 export const app = $state({

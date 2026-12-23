@@ -9,14 +9,14 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-MAX_BYTES = 6_000_000
+MAX_BYTES = 12_000_000
 MAX_REDIRECTS = 5
 HEADERS = {
     # A plain name: some sites let this in but refuse apps that half-pose as a browser.
     "User-Agent": "MealTimeline/1.0",
-    "Accept": "text/html,application/xhtml+xml",
     "Accept-Language": "en-US,en;q=0.9",
 }
+PAGE = "text/html,application/xhtml+xml"
 PASTE = "Copy its ingredients and instructions into the boxes below instead."
 
 
@@ -48,10 +48,10 @@ def _check_address(url: str) -> None:
         raise LinkError("That link points to a device on your own network, not a recipe site.")
 
 
-def fetch(url: str, transport: httpx.BaseTransport | None = None) -> tuple[str, str]:
-    """Return (html, final address)."""
+def _get(url: str, accept: str, transport: httpx.BaseTransport | None) -> tuple[httpx.Response, bytes, str]:
+    """Return (reply, body, final address), checking every address on the way."""
     try:
-        with httpx.Client(headers=HEADERS, timeout=15, transport=transport) as client:
+        with httpx.Client(headers={**HEADERS, "Accept": accept}, timeout=15, transport=transport) as client:
             for _ in range(MAX_REDIRECTS + 1):
                 _check_address(url)
                 with client.stream("GET", url) as reply:
@@ -59,19 +59,30 @@ def fetch(url: str, transport: httpx.BaseTransport | None = None) -> tuple[str, 
                         url = urljoin(url, reply.headers["location"])
                         continue
                     _check_status(reply.status_code, urlsplit(url).hostname)
-                    if "html" not in reply.headers.get("content-type", "html"):
+                    if accept == PAGE and "html" not in reply.headers.get("content-type", "html"):
                         raise LinkError(f"That link is a file, not a recipe page. {PASTE}")
                     body = b""
                     for chunk in reply.iter_bytes():
                         body += chunk
                         if len(body) > MAX_BYTES:
                             raise LinkError(f"That page is too big to read. {PASTE}")
-                    return body.decode(reply.encoding or "utf-8", "replace"), url
+                    return reply, body, url
     except httpx.TimeoutException:
         raise LinkError(f"The site took too long to answer. Try again, or: {PASTE[0].lower()}{PASTE[1:]}") from None
     except (httpx.HTTPError, httpx.InvalidURL):
         raise LinkError(f"Couldn’t connect to that site. {PASTE}") from None
     raise LinkError(f"That link keeps forwarding to other pages. {PASTE}")
+
+
+def fetch(url: str, transport: httpx.BaseTransport | None = None) -> tuple[str, str]:
+    """Return (html, final address)."""
+    reply, body, url = _get(url, PAGE, transport)
+    return body.decode(reply.encoding or "utf-8", "replace"), url
+
+
+def download(url: str, transport: httpx.BaseTransport | None = None) -> bytes:
+    """Return the picture at this address."""
+    return _get(url, "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8", transport)[1]
 
 
 def _check_status(status: int, host: str | None) -> None:
@@ -86,6 +97,22 @@ def _check_status(status: int, host: str | None) -> None:
 def _tidy(text) -> str:
     text = re.sub(r"<[^>]+>", " ", unescape(str(text or "")))
     return re.sub(r"[^\S\n]+", " ", text).strip()
+
+
+def find_picture(html: str, url: str) -> str:
+    """The web address of the recipe's main picture, or "" if the page names none."""
+    from bs4 import BeautifulSoup
+    from recipe_scrapers import scrape_html
+
+    try:
+        found = scrape_html(html, org_url=url, supported_only=False).image()
+    except Exception:
+        found = None
+    if not found:
+        # The picture the page offers when it's shared.
+        tag = BeautifulSoup(html, "html.parser").find("meta", property="og:image")
+        found = tag.get("content") if tag else None
+    return urljoin(url, found.strip()) if isinstance(found, str) and found.strip() else ""
 
 
 def read_page(html: str, url: str) -> dict:
@@ -129,4 +156,5 @@ def import_link(url: str) -> dict:
     url = url.strip()
     if "://" not in url:
         url = f"https://{url}"
-    return read_page(*fetch(url))
+    html, final = fetch(url)
+    return {**read_page(html, final), "picture": find_picture(html, final)}

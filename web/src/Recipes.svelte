@@ -17,6 +17,7 @@
   <ul>
     {#each app.recipes as recipe (recipe.id)}
       <li class="card">
+        {#if recipe.image}<img src={recipe.image} alt="" loading="lazy" />{/if}
         <div class="about">
           <h2><a href="#recipe-{recipe.id}">{recipe.title}</a></h2>
           <p class="quiet">Serves {recipe.servings} · {duration(buildPlan([{ recipe }]).total)} · {recipe.steps.length} steps</p>
@@ -47,6 +48,7 @@
   .top { justify-content: space-between; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-  .about { flex: 1 1 240px; }
+  img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; }
+  .about { flex: 1 1 200px; }
   h2 a { color: inherit; }
 </style>

@@ -8,7 +8,7 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved) return { ...saved, groceries: saved.groceries ?? copy(EMPTY) };
+    if (saved) return { ...saved, groceries: { ...copy(EMPTY), ...saved.groceries } };
   } catch {
     // Storage may be blocked: start fresh.
   }
@@ -56,4 +56,5 @@ export async function changeGroceries(changes) {
 export const groceriesPdf = noServer;
 export const parseRecipe = noServer;
 export const importLink = noServer;
+export const getPicture = noServer;
 export const parseLine = noServer;

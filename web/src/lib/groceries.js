@@ -2,7 +2,7 @@
 import { amountText, baseAmount, totalText } from './units.js';
 
 export const SECTIONS = ['Produce', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Pantry', 'Spices', 'Frozen', 'Drinks', 'Other'];
-export const EMPTY = { ticks: {}, extras: [], staples: {}, sections: {}, same: {}, apart: [] };
+export const EMPTY = { ticks: {}, extras: [], staples: {}, sections: {}, same: {}, apart: [], gone: {} };
 
 // First match wins, so exceptions ("garlic powder", "chicken broth") come before the plain words.
 const RULES = [
@@ -129,6 +129,9 @@ function finish({ key, names, uses, merged }, state) {
     staple: isStaple(key, state),
     done: !!bought && !more,
     more,
+    recipes: recipes.map((r) => r.id),
+    // Deleted for these recipes only, so a new recipe that needs it brings it back.
+    gone: recipes.every((r) => state.gone[key]?.includes(r.id)),
   };
 }
 
@@ -177,6 +180,10 @@ export function apply(state, op) {
     case 'remove':
       state.extras = state.extras.filter((e) => e.id !== op.id);
       break;
+    case 'hide':
+      if (op.recipes) state.gone[op.key] = op.recipes;
+      else delete state.gone[op.key];
+      break;
     case 'staple':
       state.staples[op.key] = op.on;
       break;
@@ -193,6 +200,7 @@ export function apply(state, op) {
       break;
     case 'clear':
       state.ticks = {};
+      state.gone = {};
       state.extras = state.extras.filter((e) => !e.done);
       break;
   }

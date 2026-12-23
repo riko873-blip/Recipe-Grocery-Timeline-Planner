@@ -3,6 +3,7 @@ from io import BytesIO
 
 from pypdf import PdfReader
 
+from server import db
 from server.groceries import _latin
 
 
@@ -69,3 +70,13 @@ def test_pdf_has_every_item(client):
 
 def test_pdf_text_without_special_fonts():
     assert _latin("2⅞ lb “jalapeño” – ⅓ cup 辣") == '2 7/8 lb "jalapeño" - 1/3 cup'
+
+
+def test_deleting_and_putting_back_an_ingredient(client):
+    # A list saved before deleting existed has no "gone" yet.
+    with db.connect(write=True) as con:
+        con.execute("INSERT INTO groceries (id, body) VALUES (1, '{\"ticks\": {}, \"extras\": []}')")
+    assert change(client, {"op": "hide", "key": "garlic", "recipes": [1, 2]})["gone"] == {"garlic": [1, 2]}
+    assert change(client, {"op": "hide", "key": "garlic", "recipes": None})["gone"] == {}
+    change(client, {"op": "hide", "key": "garlic", "recipes": [1]})
+    assert change(client, {"op": "clear"})["gone"] == {}

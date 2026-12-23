@@ -60,6 +60,7 @@ cd web && npm test
 | Part | Job |
 | --- | --- |
 | `server/links.py` | Fetches a recipe page and finds the recipe in it. Refuses addresses on the home network |
+| `server/pictures.py` | Copies a recipe's picture from its web page and shrinks it |
 | `server/ingredients.py` | Splits ingredient lines into amount, unit and name |
 | `server/steps.py` | Splits instructions into steps, finds or estimates times, and matches ingredients to steps |
 | `server/main.py`, `server/db.py` | API and SQLite storage |

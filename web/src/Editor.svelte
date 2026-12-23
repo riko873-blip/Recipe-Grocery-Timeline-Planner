@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte';
-  import { canPaste, parseLine } from '#api';
+  import { canPaste, getPicture, parseLine } from '#api';
   import { app, addToMeal, attempt, emptyPaste, saveRecipe } from './lib/store.svelte.js';
   import { buildPlan, duration } from './lib/schedule.js';
   import Chart from './Chart.svelte';
@@ -63,6 +63,13 @@
     draft.ingredients = draft.ingredients.filter((i) => i.id !== id);
     for (const step of draft.steps) step.ingredients = step.ingredients.filter((i) => i !== id);
   }
+  let fetching = $state(false);
+  async function findPicture() {
+    fetching = true;
+    const found = await attempt(() => getPicture(draft.source));
+    fetching = false;
+    if (found && app.drafts[key]) app.drafts[key].image = found.image;
+  }
   async function save() {
     const isNew = !draft.id;
     const saved = await saveRecipe(draft);
@@ -90,6 +97,14 @@
     </p>
     {#if draft.source}<p><a href={draft.source} target="_blank" rel="noreferrer">Original recipe at {new URL(draft.source).hostname.replace(/^www\./, '')}</a></p>{/if}
   </div>
+  {#if draft.image}
+    <div class="picture">
+      <img src={draft.image} alt="" />
+      <button class="button" onclick={() => (draft.image = '')}>Remove picture</button>
+    </div>
+  {:else if draft.source && canPaste}
+    <div><button class="button" disabled={fetching} onclick={findPicture}>{fetching ? 'Getting the picture…' : 'Get the picture from the website'}</button></div>
+  {/if}
   <div class="names">
     <label>Recipe name <input bind:value={draft.title} maxlength="120" /></label>
     <label>Serves <input type="number" min="1" max="500" step="any" bind:value={draft.servings} /></label>
@@ -179,6 +194,8 @@
 {/if}
 
 <style>
+  .picture { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+  .picture img { width: min(100%, 420px); aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); }
   .names { display: grid; grid-template-columns: 1fr 110px; gap: 16px; max-width: 640px; }
   ol, ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   ol > li { display: grid; gap: 10px; border-top: 5px solid var(--hands); scroll-margin: 20px; }

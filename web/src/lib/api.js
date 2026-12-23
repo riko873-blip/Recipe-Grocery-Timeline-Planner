@@ -33,4 +33,5 @@ export const changeGroceries = (changes) => call('POST', '/groceries', { changes
 export const groceriesPdf = (title, groups) => call('POST', '/groceries/pdf', { title, groups });
 export const parseRecipe = (ingredients, instructions) => call('POST', '/parse', { ingredients, instructions });
 export const importLink = (url) => call('POST', '/import', { url });
+export const getPicture = (url) => call('POST', '/picture', { url });
 export const parseLine = (text) => call('POST', '/parse-line', { text });

@@ -8,6 +8,7 @@
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     plus: '<path d="M5 12h14M12 5v14"/>',
     more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+    trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>',
     minus: '<path d="M5 12h14"/>',
   };
   let { name, size = 18 } = $props();

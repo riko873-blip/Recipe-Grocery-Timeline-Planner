@@ -119,3 +119,16 @@ test('clearing ticks keeps extras you have not bought', () => {
   apply(state, { op: 'clear' });
   assert.deepEqual([state.ticks, state.extras.map((e) => e.id)], [{}, ['b']]);
 });
+
+test('a deleted ingredient stays gone until a new recipe needs it', () => {
+  const state = fresh();
+  const garlic = find(buildList(dishes(chicken, potatoes), state), 'garlic');
+  apply(state, { op: 'hide', key: garlic.key, recipes: garlic.recipes });
+  const gone = (...recipes) => find(buildList(dishes(...recipes), state), 'garlic').gone;
+  assert.deepEqual([gone(chicken, potatoes), gone(chicken), gone(chicken, potatoes, beans)], [true, true, false]);
+  apply(state, { op: 'hide', key: garlic.key, recipes: null });
+  assert.equal(gone(chicken, potatoes), false);
+  apply(state, { op: 'hide', key: garlic.key, recipes: garlic.recipes });
+  apply(state, { op: 'clear' });
+  assert.equal(gone(chicken, potatoes), false);
+});
