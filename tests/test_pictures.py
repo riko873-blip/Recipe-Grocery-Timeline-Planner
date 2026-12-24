@@ -65,21 +65,27 @@ def test_picture_is_served_and_kept_until_removed(client, web):
     assert client.post("/api/recipes", json={**RECIPE, "image": "https://evil.example/x.jpg"}).status_code == 422
 
 
-def test_earlier_recipes_get_their_picture_and_keep_their_edits(client, web):
+def test_earlier_recipes_get_what_they_lack_and_keep_their_edits(client, web):
     edited = {**RECIPE, "title": "Our beans", "steps": [{**STEP, "minutes": 9}]}
     saved = client.post("/api/recipes", json=edited).json()
     pasted = client.post("/api/recipes", json={**RECIPE, "title": "Pasted", "source": ""}).json()
-    html, web["html"] = web["html"], None
+    html = web["html"] + (
+        '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Recipe","name":"Beans",'
+        '"author":{"@type":"Person","name":"Ina"},"recipeCuisine":["Greek","Turkish"]}</script>'
+    )
+    web["html"] = None
     pictures.fill_in()  # the site is down: try again next time
     assert "image" not in client.get("/api/recipes").json()[0]
     web["html"] = html
     pictures.fill_in()
     after = {r["id"]: r for r in client.get("/api/recipes").json()}
     assert client.get(after[saved["id"]].pop("image")).status_code == 200
+    assert (after[saved["id"]].pop("chef"), after[saved["id"]].pop("style")) == ("Ina", "Greek, Turkish")
     assert after == {saved["id"]: saved, pasted["id"]: pasted}
-    client.put(f"/api/recipes/{saved['id']}", json={**saved, "image": ""})
-    pictures.fill_in()  # a removed picture stays removed
-    assert {r["id"]: r for r in client.get("/api/recipes").json()}[saved["id"]]["image"] == ""
+    client.put(f"/api/recipes/{saved['id']}", json={**saved, "image": "", "chef": "Our Ina"})
+    pictures.fill_in()  # a removed picture stays removed, and so does a changed chef
+    after = {r["id"]: r for r in client.get("/api/recipes").json()}[saved["id"]]
+    assert (after["image"], after["chef"], after["style"]) == ("", "Our Ina", "Greek, Turkish")
 
 
 def test_unused_pictures_are_dropped_after_a_while(client):

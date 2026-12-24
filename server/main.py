@@ -71,6 +71,9 @@ class Step(BaseModel):
     feeds: str | None = None
 
 
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
+
+
 class Recipe(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     servings: float = Field(gt=0, le=500)
@@ -79,6 +82,9 @@ class Recipe(BaseModel):
     steps: list[Step] = Field(min_length=1)
     # "" is no picture. None is not known, so a saved one is left alone.
     image: str | None = Field(default=None, pattern=r"^(/api/pictures/[0-9a-f]{32}\.jpg)?$")
+    # The same goes for these two. A style can be several, with commas between.
+    chef: Label | None = None
+    style: Label | None = None
 
     @model_validator(mode="after")
     def steps_run_forward(self):

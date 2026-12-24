@@ -10,7 +10,11 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved) return { saved_meals: [], ...saved, groceries: { ...copy(EMPTY), ...saved.groceries } };
+    if (saved) {
+      // Samples kept from an earlier preview may lack parts added since.
+      const recipes = saved.recipes.map((r) => ({ ...copy(samples.recipes.find((s) => s.id === r.id && s.title === r.title) ?? {}), ...r }));
+      return { saved_meals: [], ...saved, recipes, groceries: { ...copy(EMPTY), ...saved.groceries } };
+    }
   } catch {
     // Storage may be blocked: start fresh.
   }

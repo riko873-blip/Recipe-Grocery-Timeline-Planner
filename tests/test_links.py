@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from server import links
-from server.links import LinkError, fetch, read_page
+from server.links import LinkError, fetch, find_labels, read_page
 
 URL = "https://example.com/beans"
 RECIPE = {
@@ -49,6 +49,16 @@ def test_reads_a_recipe_page():
         "ingredients": "1 lb green beans\n2 tbsp butter",
         "instructions": "Boil the beans for 4 minutes.\nToss with the butter.",
     }  # fmt: skip
+
+
+@pytest.mark.parametrize("given, chef, style", [
+    ({"author": {"@type": "Person", "name": "Ina &amp; Jeffrey"}, "recipeCuisine": "Greek,Turkish, Greek"}, "Ina & Jeffrey", "Greek, Turkish"),
+    ({"author": "https://example.com/ina"}, "", ""),
+    ({}, "", ""),
+])  # fmt: skip
+def test_finds_the_chef_and_style(given, chef, style):
+    assert find_labels(page(**given), URL) == {"chef": chef, "style": style}
+    assert find_labels("<p>Hello</p>", URL) == {"chef": "", "style": ""}
 
 
 def test_missing_parts_are_left_blank():

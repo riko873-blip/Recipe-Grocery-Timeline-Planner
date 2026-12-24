@@ -60,7 +60,7 @@ cd web && npm test
 | Part | Job |
 | --- | --- |
 | `server/links.py` | Fetches a recipe page and finds the recipe in it. Refuses addresses on the home network |
-| `server/pictures.py` | Copies a recipe's picture from its web page and shrinks it |
+| `server/pictures.py` | Copies a recipe's picture from its web page and shrinks it. At start, looks up what older recipes lack |
 | `server/ingredients.py` | Splits ingredient lines into amount, unit and name |
 | `server/steps.py` | Splits instructions into steps, finds or estimates times, and matches ingredients to steps |
 | `server/main.py`, `server/db.py` | API and SQLite storage |
@@ -70,6 +70,7 @@ cd web && npm test
 | `server/groceries.py` | Applies changes to the grocery list and makes its PDF |
 | `web/src/lib/groceries.js` | Adds up ingredients, picks store sections and suggests names to merge |
 | `web/src/lib/store.svelte.js` | Keeps screens in step with the server, and holds ticks made without a signal |
+| `web/src/lib/recipes.js` | Groups recipes by chef and style |
 | `web/src/lib/meals.js` | Compares and tidies saved meals |
 | `web/src/lib/cook.js` | Works out which steps are on now while cooking, and what a delay moves |
 | `web/src/lib/home.js` | Works out what the homepage says about the meal |

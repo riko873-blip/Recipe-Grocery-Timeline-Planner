@@ -27,7 +27,7 @@
   async function read(event) {
     event?.preventDefault();
     busy = 'text';
-    const { title, servings, ingredients, instructions, source, image } = app.paste;
+    const { title, servings, ingredients, instructions, source, image, chef, style } = app.paste;
     const parsed = await attempt(() => parseRecipe(ingredients, instructions));
     busy = '';
     if (!parsed) return;
@@ -35,7 +35,7 @@
       app.error = 'No cooking steps found in those instructions. Try one step per line.';
       return;
     }
-    app.drafts.new = { title: title.trim(), servings, source, image, ...parsed };
+    app.drafts.new = { title: title.trim(), servings, source, image, chef, style, ...parsed };
     location.hash = 'recipe-new';
   }
 </script>

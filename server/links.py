@@ -115,6 +115,25 @@ def find_picture(html: str, url: str) -> str:
     return urljoin(url, found.strip()) if isinstance(found, str) and found.strip() else ""
 
 
+def find_labels(html: str, url: str) -> dict:
+    """Who the recipe is by, and its style of cooking. "" where the page doesn't say."""
+    from recipe_scrapers import scrape_html
+
+    def ask(name):
+        try:
+            found = _tidy(getattr(page, name)()).replace("\n", " ")
+        except Exception:
+            return ""
+        return "" if "://" in found else found
+
+    try:
+        page = scrape_html(html, org_url=url, supported_only=False)
+    except Exception:
+        return {"chef": "", "style": ""}
+    styles = [s.strip() for s in ask("cuisine").split(",")]
+    return {"chef": (ask("author") or ask("site_name"))[:80].strip(), "style": ", ".join(dict.fromkeys(filter(None, styles)))[:80].strip(", ")}
+
+
 def read_page(html: str, url: str) -> dict:
     """Find the recipe in a page. Pasting text gives the same fields."""
     from recipe_scrapers import scrape_html  # slow to load, so only when needed
@@ -157,4 +176,4 @@ def import_link(url: str) -> dict:
     if "://" not in url:
         url = f"https://{url}"
     html, final = fetch(url)
-    return {**read_page(html, final), "picture": find_picture(html, final)}
+    return {**read_page(html, final), "picture": find_picture(html, final), **find_labels(html, final)}

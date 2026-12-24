@@ -6,7 +6,7 @@ import { defaultServe, parseLocal } from './schedule.js';
 
 /** What is in the Add recipe boxes. */
 export function emptyPaste() {
-  return { url: '', source: '', image: null, title: '', servings: 4, ingredients: '', instructions: '' };
+  return { url: '', source: '', image: null, chef: '', style: '', title: '', servings: 4, ingredients: '', instructions: '' };
 }
 
 export const app = $state({
