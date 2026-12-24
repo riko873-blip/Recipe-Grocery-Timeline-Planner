@@ -1,6 +1,7 @@
 <script>
   import { hasLogin } from '#api';
   import { app, keepInStep, load, signOut } from './lib/store.svelte.js';
+  import Home from './Home.svelte';
   import Meal from './Meal.svelte';
   import Recipes from './Recipes.svelte';
   import Groceries from './Groceries.svelte';
@@ -9,7 +10,9 @@
   import SignIn from './SignIn.svelte';
   import Icon from './Icon.svelte';
 
-  let page = $state(location.hash.slice(1) || 'meal');
+  let page = $state(location.hash.slice(1) || 'home');
+  const TABS = [['home', 'Home'], ['meal', 'Meal chart'], ['groceries', 'Groceries'], ['recipes', 'Recipes']];
+  const tab = $derived(page === 'add' || page.startsWith('recipe') ? 'recipes' : ['meal', 'groceries'].includes(page) ? page : 'home');
   const editing = $derived(page.startsWith('recipe-') ? page.slice(7) : null);
   const recipe = $derived(editing === 'new' ? app.drafts.new : app.recipes.find((r) => String(r.id) === editing));
 
@@ -17,7 +20,7 @@
   $effect(keepInStep);
 
   function changed() {
-    page = location.hash.slice(1) || 'meal';
+    page = location.hash.slice(1) || 'home';
     scrollTo(0, 0);
   }
 </script>
@@ -28,9 +31,7 @@
   <span class="name">Meal timeline</span>
   {#if !app.signedOut}
     <nav aria-label="Main">
-      <a href="#meal" aria-current={page === 'meal' ? 'page' : undefined}>Meal chart</a>
-      <a href="#groceries" aria-current={page === 'groceries' ? 'page' : undefined}>Groceries</a>
-      <a href="#recipes" aria-current={page !== 'meal' && page !== 'groceries' ? 'page' : undefined}>Recipes</a>
+      {#each TABS as [id, name] (id)}<a href="#{id}" aria-current={tab === id ? 'page' : undefined}>{name}</a>{/each}
     </nav>
   {/if}
 </header>
@@ -59,8 +60,10 @@
     {#key editing}<Editor source={recipe} />{/key}
   {:else if editing}
     <p>That recipe isn’t here any more. <a href="#recipes">Back to recipes</a></p>
-  {:else}
+  {:else if page === 'meal'}
     <Meal />
+  {:else}
+    <Home />
   {/if}
 </main>
 
@@ -79,7 +82,7 @@
     display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; color: #fff; text-decoration: none; font-weight: 700;
   }
   nav a:hover { background: #7c2a0f; }
-  @media (max-width: 480px) { header { justify-content: center; } nav a { padding: 0 11px; } }
+  @media (max-width: 480px) { header { justify-content: center; } nav { gap: 2px; } nav a { padding: 0 9px; font-size: 0.95rem; } }
   nav a[aria-current] { background: var(--paper); color: var(--accent); }
   nav a:focus-visible { outline-color: #fff; }
   footer { padding: 0 16px 32px; text-align: center; }

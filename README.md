@@ -70,6 +70,7 @@ cd web && npm test
 | `server/groceries.py` | Applies changes to the grocery list and makes its PDF |
 | `web/src/lib/groceries.js` | Adds up ingredients, picks store sections and suggests names to merge |
 | `web/src/lib/store.svelte.js` | Keeps screens in step with the server, and holds ticks made without a signal |
+| `web/src/lib/home.js` | Works out what the homepage says about the meal |
 | `web/src/lib/units.js` | Scales amounts and shows imperial, then metric |
 | `web/src/*.svelte` | Screens |
 
