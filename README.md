@@ -2,7 +2,7 @@
 
 Combines several recipes into one chart, counted back from a serving time. Ingredients sit in rows on the left, and step boxes merge to the right until everything is served.
 
-Recipes come from a web link or are pasted in as text. The meal also makes a grocery list, sorted by store section and shared between phones. Everyone signs in with one shared password. Reading recipes from photos comes later.
+Recipes come from a web link or are pasted in as text. The meal also makes a grocery list, sorted by store section and shared between phones. Meals can be saved and brought back, and a cooking view shows the step on now, what comes next, and moves the plan when you run late. Everyone signs in with one shared password. Reading recipes from photos comes later.
 
 ## Install it on a home server
 
@@ -70,6 +70,8 @@ cd web && npm test
 | `server/groceries.py` | Applies changes to the grocery list and makes its PDF |
 | `web/src/lib/groceries.js` | Adds up ingredients, picks store sections and suggests names to merge |
 | `web/src/lib/store.svelte.js` | Keeps screens in step with the server, and holds ticks made without a signal |
+| `web/src/lib/meals.js` | Compares and tidies saved meals |
+| `web/src/lib/cook.js` | Works out which steps are on now while cooking, and what a delay moves |
 | `web/src/lib/home.js` | Works out what the homepage says about the meal |
 | `web/src/lib/units.js` | Scales amounts and shows imperial, then metric |
 | `web/src/*.svelte` | Screens |

@@ -1,4 +1,4 @@
-"""Recipes, the current meal and the grocery list, kept in one SQLite file."""
+"""Recipes, the current meal, saved meals and the grocery list, kept in one SQLite file."""
 
 import json
 import os
@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS recipes (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS meals (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS saved_meals (id INTEGER PRIMARY KEY, name TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS groceries (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS changes (id INTEGER PRIMARY KEY CHECK (id = 1), count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pictures (
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY CHECK (id = 1), salt TE
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, until INTEGER NOT NULL);
 INSERT OR IGNORE INTO changes VALUES (1, 0);
 """
-EMPTY_MEAL = {"serve_at": None, "items": [], "accepted": []}
+EMPTY_COOK = {"done": [], "got": [], "held": {}}
+EMPTY_MEAL = {"serve_at": None, "items": [], "accepted": [], "saved_id": None, "cook": EMPTY_COOK}
 
 
 @contextmanager
@@ -102,12 +104,19 @@ def _store(db, table: str, body: dict) -> None:
 
 
 def delete_recipe(recipe_id: int) -> bool:
-    """Delete a recipe and take it out of the meal."""
+    """Delete a recipe and take it out of the meal and the saved meals."""
     with connect(write=True) as db:
         gone = db.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,)).rowcount > 0
         meal = _load(db, "meals", EMPTY_MEAL)
         meal["items"] = [i for i in meal["items"] if i["recipe_id"] != recipe_id]
         _store(db, "meals", meal)
+        for saved in _saved_meals(db):
+            items = [i for i in saved["items"] if i["recipe_id"] != recipe_id]
+            if not items:
+                db.execute("DELETE FROM saved_meals WHERE id = ?", (saved["id"],))
+            elif len(items) < len(saved["items"]):
+                body = json.dumps({"items": items, "accepted": saved["accepted"]})
+                db.execute("UPDATE saved_meals SET body = ? WHERE id = ?", (body, saved["id"]))
         return gone
 
 
@@ -120,6 +129,50 @@ def save_meal(meal: dict) -> dict:
     with connect(write=True) as db:
         _store(db, "meals", meal)
     return meal
+
+
+def change_cook(change: dict) -> dict:
+    """Apply one change from the cooking view. Only what it names is touched, so two
+    people cooking can both tick things off."""
+    with connect(write=True) as db:
+        meal = _load(db, "meals", EMPTY_MEAL)
+        cook = meal["cook"]
+        for name in ("done", "got"):
+            cook[name] = [k for k in cook[name] if k not in change[name]] + [k for k, on in change[name].items() if on]
+        for key, times in change["held"].items():
+            if times:
+                cook["held"][key] = times
+            else:
+                cook["held"].pop(key, None)
+        meal["serve_at"] = change["serve_at"] or meal["serve_at"]
+        _store(db, "meals", meal)
+        return meal
+
+
+def _saved_meal(row) -> dict:
+    return {"id": row["id"], "name": row["name"], **json.loads(row["body"])}
+
+
+def _saved_meals(db) -> list[dict]:
+    return [_saved_meal(r) for r in db.execute("SELECT * FROM saved_meals ORDER BY name COLLATE NOCASE, id")]
+
+
+def keep_meal(meal: dict, saved_id: int | None = None) -> dict | None:
+    """Save a meal under a name, or replace the saved one with this id."""
+    body = json.dumps({"items": meal["items"], "accepted": meal["accepted"]})
+    with connect(write=True) as db:
+        if saved_id is None:
+            row = db.execute("INSERT INTO saved_meals (name, body) VALUES (?, ?) RETURNING *", (meal["name"], body)).fetchone()
+        else:
+            row = db.execute(
+                "UPDATE saved_meals SET name = ?, body = ? WHERE id = ? RETURNING *", (meal["name"], body, saved_id)
+            ).fetchone()
+        return _saved_meal(row) if row else None
+
+
+def delete_saved_meal(saved_id: int) -> bool:
+    with connect(write=True) as db:
+        return db.execute("DELETE FROM saved_meals WHERE id = ?", (saved_id,)).rowcount > 0
 
 
 def change_groceries(changes: list[dict]) -> dict:
@@ -141,5 +194,6 @@ def everything(since: int | None = None) -> dict:
             "version": count,
             "recipes": _recipes(db),
             "meal": _load(db, "meals", EMPTY_MEAL),
+            "saved_meals": _saved_meals(db),
             "groceries": _load(db, "groceries", groceries.EMPTY),
         }

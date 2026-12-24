@@ -29,6 +29,9 @@ export const getState = (since) => call('GET', since == null ? '/state' : `/stat
 export const saveRecipe = (r) => (r.id ? call('PUT', `/recipes/${r.id}`, r) : call('POST', '/recipes', r));
 export const deleteRecipe = (id) => call('DELETE', `/recipes/${id}`);
 export const saveMeal = (meal) => call('PUT', '/meal', meal);
+export const changeCook = (change) => call('POST', '/meal/cook', change);
+export const keepMeal = ({ id, ...meal }) => (id ? call('PUT', `/saved-meals/${id}`, meal) : call('POST', '/saved-meals', meal));
+export const deleteSavedMeal = (id) => call('DELETE', `/saved-meals/${id}`);
 export const changeGroceries = (changes) => call('POST', '/groceries', { changes });
 export const groceriesPdf = (title, groups) => call('POST', '/groceries/pdf', { title, groups });
 export const parseRecipe = (ingredients, instructions) => call('POST', '/parse', { ingredients, instructions });

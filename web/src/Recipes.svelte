@@ -3,6 +3,7 @@
   import { buildPlan, duration } from './lib/schedule.js';
 
   let asking = $state(null);
+  const inSaved = (id) => app.savedMeals.filter((m) => m.items.some((i) => i.recipe_id === id)).map((m) => m.name).join(' and ');
   const inMeal = (id) => app.meal.items.some((i) => i.recipe_id === id);
 </script>
 
@@ -24,7 +25,7 @@
         </div>
         {#if asking === recipe.id}
           <div class="row">
-            <span>Delete it for good?</span>
+            <span>Delete it for good?{inSaved(recipe.id) ? ` It’s also in ${inSaved(recipe.id)}.` : ''}</span>
             <button class="button danger" onclick={() => deleteRecipe(recipe.id)}>Delete</button>
             <button class="button" onclick={() => (asking = null)}>Keep</button>
           </div>

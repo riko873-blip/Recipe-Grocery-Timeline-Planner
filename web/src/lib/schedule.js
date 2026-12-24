@@ -9,15 +9,28 @@ export function mealDishes(meal, recipes) {
   });
 }
 
-export function buildPlan(dishes) {
+/** The plan for the current meal, with the steps already cooked or under way kept at their real times. */
+export function mealPlan(meal, recipes) {
+  const serve = meal.serve_at && parseLocal(meal.serve_at);
+  const minutes = (text) => Math.round((parseLocal(text) - serve) / 60000);
+  const held = Object.entries(serve ? (meal.cook?.held ?? {}) : {}).map(([key, h]) => [key, { start: minutes(h.start), end: h.end ? minutes(h.end) : undefined }]);
+  return buildPlan(mealDishes(meal, recipes), Object.fromEntries(held));
+}
+
+export function buildPlan(dishes, held = {}) {
   const tasks = [];
   dishes.forEach(({ recipe, early = {} }, dish) => {
     const byId = new Map();
     // A step only ever feeds a later one, so going backwards meets each consumer first.
     for (const step of [...recipe.steps].reverse()) {
       const neededAt = step.feeds ? (byId.get(step.feeds)?.start ?? 0) : 0;
-      const end = neededAt - (early[step.id] ?? 0);
-      const task = { key: `${recipe.id}.${step.id}`, dish, recipe, step, end, start: end - step.minutes, neededAt };
+      const key = `${recipe.id}.${step.id}`;
+      const fixed = held[key];
+      // `due` is when it will really finish. The chart never draws that after it's needed.
+      const due = fixed?.end ?? neededAt - (early[step.id] ?? 0);
+      const end = Math.min(due, neededAt);
+      const start = fixed ? Math.min(fixed.start, end - 1) : end - step.minutes;
+      const task = { key, dish, recipe, step, start, end, due, neededAt };
       byId.set(step.id, task);
       tasks.push(task);
     }

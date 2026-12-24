@@ -1,10 +1,12 @@
 <script>
-  import { app, addToMeal, saveMeal } from './lib/store.svelte.js';
-  import { at, buildPlan, clock, clockOn, defaultServe, duration, mealDishes, parseLocal } from './lib/schedule.js';
+  import { app, addToMeal, startMeal } from './lib/store.svelte.js';
+  import { at, buildPlan, clock, clockOn, duration, mealDishes, mealPlan, parseLocal } from './lib/schedule.js';
+  import { cookState, cooking } from './lib/cook.js';
   import { dayText, progress } from './lib/home.js';
   import { bySection, buildList } from './lib/groceries.js';
   import Icon from './Icon.svelte';
   import MealStrip from './MealStrip.svelte';
+  import SavedMeals from './SavedMeals.svelte';
 
   const LINES = 6; // groceries shown here
   const TILES = 6; // recipes shown here
@@ -17,8 +19,12 @@
 
   const serve = $derived(parseLocal(app.meal.serve_at));
   const dishes = $derived(mealDishes(app.meal, app.recipes));
-  const plan = $derived(buildPlan(dishes));
+  const plan = $derived(mealPlan(app.meal, app.recipes));
   const status = $derived(progress(plan, serve, now));
+  // Once steps are being ticked off, those say what is on now, not the clock.
+  const live = $derived(cooking(app.meal) ? cookState(app.meal, app.recipes, now) : null);
+  const current = $derived(live ? live.now : status.current);
+  const next = $derived(live ? live.next.filter((t) => t.start === live.next[0].start) : status.next);
   const start = $derived(at(serve, plan.start));
   const names = $derived(listed(dishes.map((d) => d.recipe.title)));
 
@@ -35,13 +41,9 @@
   }
   const job = (task) => (dishes.length > 1 ? `${task.step.title} (${task.recipe.title})` : task.step.title);
 
-  function newMeal() {
-    app.meal = { serve_at: defaultServe(), items: [], accepted: [] };
-    saveMeal();
-  }
   function add(recipe) {
     // A recipe added after a meal is over starts the next one.
-    if (dishes.length && status.stage === 'over') app.meal = { serve_at: defaultServe(), items: [], accepted: [] };
+    if (dishes.length && status.stage === 'over') startMeal();
     addToMeal(recipe);
   }
 </script>
@@ -61,7 +63,7 @@
       <h1>What are you cooking next?</h1>
       <p>Your last meal was {names}, served {dayText(serve, now)} at {clock(serve)}.</p>
       <div class="row">
-        <button class="button main" onclick={newMeal}>Start a new meal</button>
+        <button class="button main" onclick={() => startMeal()}>Start a new meal</button>
         <a class="button" href="#meal">Open the last one</a>
       </div>
     {:else}
@@ -78,16 +80,19 @@
             {/if}
           </p>
         </div>
-        <a class="button main" href="#meal">Open meal chart</a>
+        <div class="row go">
+          {#if status.stage !== 'served'}<a class="button main" href="#cook">{live || status.stage === 'cooking' ? 'Cook' : 'Start cooking'}</a>{/if}
+          <a class="button" href="#meal">Open meal chart</a>
+        </div>
       </div>
 
-      {#if status.stage === 'cooking'}
+      {#if status.stage === 'cooking' || (live && status.stage === 'before')}
         <dl>
-          {#if status.current.length}
-            <div><dt>Now</dt><dd>{#each status.current as task (task.key)}<span><Icon name={task.step.kind} size={16} />{job(task)}, until {clock(at(serve, task.end))}</span>{/each}</dd></div>
+          {#if current.length}
+            <div><dt>Now</dt><dd>{#each current as task (task.key)}<span><Icon name={task.step.kind} size={16} />{job(task)}, {task.due > status.minutes ? 'until' : 'due at'} {clock(at(serve, task.due))}</span>{/each}</dd></div>
           {/if}
-          {#if status.next.length}
-            <div><dt>At {clock(at(serve, status.next[0].start))}</dt><dd>{#each status.next as task (task.key)}<span><Icon name={task.step.kind} size={16} />{job(task)}</span>{/each}</dd></div>
+          {#if next.length}
+            <div><dt>{next[0].start > status.minutes ? `At ${clock(at(serve, next[0].start))}` : 'Next'}</dt><dd>{#each next as task (task.key)}<span><Icon name={task.step.kind} size={16} />{job(task)}</span>{/each}</dd></div>
           {/if}
         </dl>
       {/if}
@@ -120,6 +125,13 @@
     {/if}
     <a class="button" href="#groceries">Open grocery list</a>
   </section>
+
+  {#if app.savedMeals.length}
+    <section class="recipes">
+      <h2>Saved meals</h2>
+      <SavedMeals />
+    </section>
+  {/if}
 
   {#if app.recipes.length}
     <section class="recipes">
@@ -164,7 +176,7 @@
 
   .meal { display: grid; gap: 16px; padding: clamp(16px, 2.4vw, 28px); }
   .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-  .meal .head > div { flex: 1 1 300px; }
+  .meal .head > div:first-child { flex: 1 1 300px; }
   .when { margin-top: 6px; font-size: 1.05rem; }
   dl { display: grid; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--paper); }
   dl > div { display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
