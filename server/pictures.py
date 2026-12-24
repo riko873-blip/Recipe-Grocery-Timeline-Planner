@@ -11,7 +11,7 @@ import threading
 from io import BytesIO
 
 from . import db
-from .links import LinkError, download, fetch, find_picture
+from .links import LinkError, download, fetch, find_labels, find_picture
 
 LONGEST = 1000  # pixels
 MAX_PIXELS = 60_000_000
@@ -71,18 +71,24 @@ def from_page(url: str) -> str:
 
 
 def fill_in() -> None:
-    """Get pictures for recipes saved before the app had them. Nothing else in the recipe changes."""
+    """Get pictures, chefs and styles for recipes saved before the app had them. Nothing else in the recipe changes."""
     with db.connect() as con:
         rows = [(r["id"], json.loads(r["body"])) for r in con.execute("SELECT id, body FROM recipes")]
     for recipe_id, body in rows:
-        if "image" in body or not body.get("source"):
+        if not body.get("source") or all(name in body for name in db.EXTRAS):
             continue
         try:
-            image = from_page(body["source"])
+            html, final = fetch(body["source"])
         except LinkError as problem:
-            log.warning("No picture for recipe %s yet: %s", recipe_id, problem)  # tried again at the next start
+            log.warning("Couldn't look up recipe %s yet: %s", recipe_id, problem)  # tried again at the next start
             continue
-        db.set_image(recipe_id, image)
+        found = find_labels(html, final)
+        if "image" not in body:
+            try:
+                found["image"] = copy_from(find_picture(html, final))
+            except LinkError as problem:
+                log.warning("No picture for recipe %s yet: %s", recipe_id, problem)
+        db.add_extras(recipe_id, found)
 
 
 def start() -> None:

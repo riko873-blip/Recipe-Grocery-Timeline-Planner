@@ -1,10 +1,12 @@
 import * as api from '#api';
+import { applyCook, emptyCook, moveServe } from './cook.js';
+import { withoutRecipe } from './meals.js';
 import { apply, EMPTY } from './groceries.js';
-import { defaultServe } from './schedule.js';
+import { defaultServe, parseLocal } from './schedule.js';
 
 /** What is in the Add recipe boxes. */
 export function emptyPaste() {
-  return { url: '', source: '', image: null, title: '', servings: 4, ingredients: '', instructions: '' };
+  return { url: '', source: '', image: null, chef: '', style: '', title: '', servings: 4, ingredients: '', instructions: '' };
 }
 
 export const app = $state({
@@ -13,7 +15,9 @@ export const app = $state({
   offline: false,
   signedOut: false,
   recipes: [],
-  meal: { serve_at: null, items: [], accepted: [] },
+  meal: { serve_at: null, items: [], accepted: [], saved_id: null, cook: emptyCook() },
+  savedMeals: [],
+  reused: false, // a saved meal was just brought back, so old grocery ticks may be in the way
   groceries: structuredClone(EMPTY),
   unsent: loadUnsent(), // grocery changes the server doesn't have yet
   paste: emptyPaste(),
@@ -48,7 +52,8 @@ async function refresh() {
   version = state.version;
   if (!state.recipes) return;
   app.recipes = state.recipes;
-  app.meal = { ...state.meal, serve_at: state.meal.serve_at ?? app.meal.serve_at ?? defaultServe() };
+  app.meal = { saved_id: null, cook: emptyCook(), ...state.meal, serve_at: state.meal.serve_at ?? app.meal.serve_at ?? defaultServe() };
+  app.savedMeals = state.saved_meals;
   setGroceries(state.groceries);
 }
 
@@ -133,6 +138,7 @@ export function deleteRecipe(id) {
     await api.deleteRecipe(id);
     app.recipes = app.recipes.filter((r) => r.id !== id);
     app.meal.items = app.meal.items.filter((i) => i.recipe_id !== id);
+    app.savedMeals = withoutRecipe(app.savedMeals, id);
     delete app.drafts[id];
   });
 }
@@ -141,6 +147,65 @@ export function addToMeal(recipe) {
   if (app.meal.items.some((i) => i.recipe_id === recipe.id)) return;
   app.meal.items.push({ recipe_id: recipe.id, servings: recipe.servings, early: {} });
   saveMeal();
+}
+
+/** Replaces the current meal: with nothing, or with a saved one. */
+export function startMeal(saved) {
+  const { items = [], accepted = [], id = null } = saved ? $state.snapshot(saved) : {};
+  const ahead = !!app.meal.serve_at && parseLocal(app.meal.serve_at) > new Date();
+  app.meal = { serve_at: saved && ahead ? app.meal.serve_at : defaultServe(), items, accepted, saved_id: id, cook: emptyCook() };
+  app.reused = !!saved;
+  return saveMeal();
+}
+
+/** Changes the serving time, without losing track of a meal that is being cooked. */
+export function setServe(text) {
+  const change = moveServe(app.meal, app.recipes, text, new Date());
+  if (change) return changeCook(change);
+  app.meal.serve_at = text;
+  app.meal.cook = emptyCook();
+  return saveMeal();
+}
+
+/** Ticks and delays from the cooking view, sent one by one so two people can cook together. */
+export function changeCook(change) {
+  applyCook(app.meal, change);
+  return inOrder(async () => {
+    try {
+      await api.changeCook(change);
+    } catch (error) {
+      version = null; // go back to what the server has
+      throw error;
+    }
+  });
+}
+
+/** Saves the current meal under a name, over the saved meal `id` if given. */
+export function keepMeal(name, id) {
+  const { items, accepted } = $state.snapshot(app.meal);
+  return inOrder(async () => {
+    const saved = await api.keepMeal({ id, name, items, accepted });
+    showSaved(saved);
+    app.meal.saved_id = saved.id;
+    await api.saveMeal($state.snapshot(app.meal));
+    return saved;
+  });
+}
+
+export function renameSavedMeal(meal, name) {
+  const plain = { ...$state.snapshot(meal), name };
+  return inOrder(async () => showSaved(await api.keepMeal(plain)));
+}
+
+function showSaved(saved) {
+  app.savedMeals = [...app.savedMeals.filter((m) => m.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function deleteSavedMeal(id) {
+  return inOrder(async () => {
+    await api.deleteSavedMeal(id);
+    app.savedMeals = app.savedMeals.filter((m) => m.id !== id);
+  });
 }
 
 // --- groceries --------------------------------------------------------------

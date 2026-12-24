@@ -1,14 +1,17 @@
 <script>
-  import { app, addToMeal, saveMeal } from './lib/store.svelte.js';
-  import { at, buildPlan, clock, clockOn, duration, earliestServe, mealDishes, parseLocal, sameDay, toLocalText } from './lib/schedule.js';
+  import { app, addToMeal, changeGroceries, saveMeal, setServe } from './lib/store.svelte.js';
+  import { at, clock, clockOn, duration, earliestServe, mealPlan, parseLocal, sameDay, toLocalText } from './lib/schedule.js';
+  import { cooking } from './lib/cook.js';
   import { tempText } from './lib/units.js';
   import Chart from './Chart.svelte';
   import Icon from './Icon.svelte';
+  import SavedMeals from './SavedMeals.svelte';
+  import SaveMeal from './SaveMeal.svelte';
   import StepList from './StepList.svelte';
   import StepPanel from './StepPanel.svelte';
 
   const serve = $derived(parseLocal(app.meal.serve_at));
-  const plan = $derived(buildPlan(mealDishes(app.meal, app.recipes)));
+  const plan = $derived(mealPlan(app.meal, app.recipes));
   const start = $derived(at(serve, plan.start));
   const others = $derived(app.recipes.filter((r) => !app.meal.items.some((i) => i.recipe_id === r.id)));
   const warnings = $derived(plan.clashes.filter((c) => !app.meal.accepted.includes(c.id)));
@@ -19,7 +22,7 @@
     const timer = setInterval(() => (now = new Date()), 30000);
     return () => clearInterval(timer);
   });
-  const late = $derived(plan.tasks.length > 0 && start < now);
+  const late = $derived(plan.tasks.length > 0 && start < now && !cooking(app.meal));
   const soonest = $derived(earliestServe(plan.total, now));
 
   // A phone held upright is too narrow for the chart, so it starts on the list.
@@ -36,11 +39,8 @@
   let picked = $state(null);
   const pickedTask = $derived(plan.tasks.find((t) => t.key === picked));
 
-  function setServe(text) {
-    if (!text) return;
-    app.meal.serve_at = text.slice(0, 16);
-    saveMeal();
-  }
+  // Ticks left from the last time this meal was cooked would hide things to buy.
+  const oldTicks = $derived(app.reused && (Object.keys(app.groceries.ticks).length > 0 || Object.keys(app.groceries.gone).length > 0));
   function setServings(item, value) {
     if (!(value > 0 && value <= 500)) return;
     item.servings = value;
@@ -81,7 +81,7 @@
   </h1>
 
   <div class="setup">
-    <label class="when">Serve at <input type="datetime-local" value={app.meal.serve_at} onchange={(e) => setServe(e.target.value)} /></label>
+    <label class="when">Serve at <input type="datetime-local" value={app.meal.serve_at} onchange={(e) => e.target.value && setServe(e.target.value.slice(0, 16))} /></label>
     {#each app.meal.items as item (item.recipe_id)}
       {const recipe = $derived(app.recipes.find((r) => r.id === item.recipe_id))}
       {#if recipe}
@@ -108,7 +108,19 @@
     {/if}
   </div>
 
+  {#if oldTicks}
+    <div class="notice shop">
+      <span>Your grocery list still has ticks and deletions from last time. Start a new shop to clear them?</span>
+      <button class="button main" onclick={() => { changeGroceries({ op: 'clear' }); app.reused = false; }}>Start a new shop</button>
+      <button class="button" onclick={() => (app.reused = false)}>Keep them</button>
+    </div>
+  {/if}
+
   {#if plan.tasks.length}
+    <div class="row">
+      <a class="button main" href="#cook">{cooking(app.meal) ? 'Back to cooking' : 'Start cooking'}</a>
+      <SaveMeal />
+    </div>
     {#if late}
       <div class="notice warn">
         <Icon name="warn" />
@@ -165,7 +177,8 @@
       </p>
     {/if}
   {:else if app.recipes.length}
-    <p class="card">Choose a recipe above to start the chart.</p>
+    <p class="card">Choose a recipe above to start the chart{app.savedMeals.length ? ', or bring back a saved meal' : ''}.</p>
+    {#if app.savedMeals.length}<h2>Saved meals</h2><SavedMeals />{/if}
   {/if}
 </div>
 
@@ -182,6 +195,7 @@
   .servings span { min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 8px 8px 14px; border-radius: var(--radius); }
   .notice span { flex: 1 1 260px; }
+  .shop { background: var(--leaf); }
   .warn { background: var(--warn-bg); }
   .warn > :global(svg) { color: var(--warn); }
   .number { min-width: 24px; line-height: 24px; border-radius: 12px; text-align: center; background: var(--warn); color: #fff; font-size: 0.85rem; }

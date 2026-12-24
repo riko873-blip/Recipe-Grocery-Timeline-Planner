@@ -3,6 +3,7 @@
   import { app, keepInStep, load, signOut } from './lib/store.svelte.js';
   import Home from './Home.svelte';
   import Meal from './Meal.svelte';
+  import Cook from './Cook.svelte';
   import Recipes from './Recipes.svelte';
   import Groceries from './Groceries.svelte';
   import AddRecipe from './AddRecipe.svelte';
@@ -12,7 +13,7 @@
 
   let page = $state(location.hash.slice(1) || 'home');
   const TABS = [['home', 'Home'], ['meal', 'Meal chart'], ['groceries', 'Groceries'], ['recipes', 'Recipes']];
-  const tab = $derived(page === 'add' || page.startsWith('recipe') ? 'recipes' : ['meal', 'groceries'].includes(page) ? page : 'home');
+  const tab = $derived(page === 'add' || page.startsWith('recipe') ? 'recipes' : page === 'cook' ? 'meal' : ['meal', 'groceries'].includes(page) ? page : 'home');
   const editing = $derived(page.startsWith('recipe-') ? page.slice(7) : null);
   const recipe = $derived(editing === 'new' ? app.drafts.new : app.recipes.find((r) => String(r.id) === editing));
 
@@ -62,6 +63,8 @@
     <p>That recipe isn’t here any more. <a href="#recipes">Back to recipes</a></p>
   {:else if page === 'meal'}
     <Meal />
+  {:else if page === 'cook'}
+    <Cook />
   {:else}
     <Home />
   {/if}

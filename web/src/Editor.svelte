@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { canPaste, getPicture, parseLine } from '#api';
   import { app, addToMeal, attempt, emptyPaste, saveRecipe } from './lib/store.svelte.js';
+  import { labels } from './lib/recipes.js';
   import { buildPlan, duration } from './lib/schedule.js';
   import Chart from './Chart.svelte';
   import Icon from './Icon.svelte';
@@ -109,6 +110,12 @@
     <label>Recipe name <input bind:value={draft.title} maxlength="120" /></label>
     <label>Serves <input type="number" min="1" max="500" step="any" bind:value={draft.servings} /></label>
   </div>
+  <div class="labels">
+    <label>Chef or website <input bind:value={draft.chef} maxlength="80" autocomplete="off" list="chefs" /></label>
+    <label>Style <input bind:value={draft.style} maxlength="80" autocomplete="off" list="styles" placeholder="Italian, for example" aria-describedby="help-style" /><span class="quiet" id="help-style">For more than one, put commas between.</span></label>
+    <datalist id="chefs">{#each labels(app.recipes, 'chef') as name (name)}<option value={name}></option>{/each}</datalist>
+    <datalist id="styles">{#each labels(app.recipes, 'style') as name (name)}<option value={name}></option>{/each}</datalist>
+  </div>
 
   <section class="card"><Chart {plan} onpick={(t) => document.getElementById(`step-${t.step.id}`)?.scrollIntoView({ block: 'center' })} /></section>
 
@@ -197,6 +204,8 @@
   .picture { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
   .picture img { width: min(100%, 420px); aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); }
   .names { display: grid; grid-template-columns: 1fr 110px; gap: 16px; max-width: 640px; }
+  .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; align-items: start; max-width: 640px; }
+  .labels span { font-weight: 400; }
   ol, ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   ol > li { display: grid; gap: 10px; border-top: 5px solid var(--hands); scroll-margin: 20px; }
   ol > li.oven { border-top-color: var(--oven); }

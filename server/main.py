@@ -71,6 +71,9 @@ class Step(BaseModel):
     feeds: str | None = None
 
 
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
+
+
 class Recipe(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     servings: float = Field(gt=0, le=500)
@@ -79,6 +82,9 @@ class Recipe(BaseModel):
     steps: list[Step] = Field(min_length=1)
     # "" is no picture. None is not known, so a saved one is left alone.
     image: str | None = Field(default=None, pattern=r"^(/api/pictures/[0-9a-f]{32}\.jpg)?$")
+    # The same goes for these two. A style can be several, with commas between.
+    chef: Label | None = None
+    style: Label | None = None
 
     @model_validator(mode="after")
     def steps_run_forward(self):
@@ -98,14 +104,45 @@ class MealItem(BaseModel):
     early: dict[str, int] = {}
 
 
-class Meal(BaseModel):
-    serve_at: str | None = Field(default=None, pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d$")
-    items: list[MealItem] = []
-    accepted: list[str] = []
-
-
+LocalTime = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d$")]
 Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=1000)]
+
+
+class Held(BaseModel):
+    """When a step really started, and when it ends if that can't move."""
+
+    start: LocalTime
+    end: LocalTime | None = None
+
+
+class Cook(BaseModel):
+    """How far the cooking has got: finished steps, ingredients in hand, and steps whose times are fixed."""
+
+    done: list[Key] = Field(default=[], max_length=2000)
+    got: list[Key] = Field(default=[], max_length=5000)
+    held: dict[Key, Held] = {}
+
+
+class CookChange(BaseModel):
+    done: dict[Key, bool] = {}
+    got: dict[Key, bool] = {}
+    held: dict[Key, Held | None] = {}
+    serve_at: LocalTime | None = None
+
+
+class Meal(BaseModel):
+    serve_at: LocalTime | None = None
+    items: list[MealItem] = []
+    accepted: list[str] = []
+    saved_id: int | None = None  # the saved meal this one came from
+    cook: Cook = Cook()
+
+
+class SavedMeal(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    items: list[MealItem] = Field(min_length=1, max_length=100)
+    accepted: list[str] = []
 
 
 class TickChange(BaseModel):
@@ -305,6 +342,30 @@ def meal() -> dict:
 @app.put("/api/meal")
 def update_meal(new: Meal) -> dict:
     return db.save_meal(new.model_dump())
+
+
+@app.post("/api/meal/cook")
+def cook_meal(change: CookChange) -> dict:
+    return db.change_cook(change.model_dump())
+
+
+@app.post("/api/saved-meals", status_code=201)
+def add_saved_meal(meal: SavedMeal) -> dict:
+    return db.keep_meal(meal.model_dump())
+
+
+@app.put("/api/saved-meals/{saved_id}")
+def update_saved_meal(saved_id: int, meal: SavedMeal) -> dict:
+    saved = db.keep_meal(meal.model_dump(), saved_id)
+    if not saved:
+        raise HTTPException(404, "That saved meal was deleted")
+    return saved
+
+
+@app.delete("/api/saved-meals/{saved_id}", status_code=204)
+def remove_saved_meal(saved_id: int) -> None:
+    if not db.delete_saved_meal(saved_id):
+        raise HTTPException(404, "That saved meal was already deleted")
 
 
 @app.get("/api/state")
