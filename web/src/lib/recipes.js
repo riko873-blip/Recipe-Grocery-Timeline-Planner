@@ -25,3 +25,6 @@ export function groupBy(recipes, field) {
 
 /** The names already in use, to pick from. */
 export const labels = (recipes, field) => groupBy(recipes, field).filter((g) => g.key).map((g) => g.name);
+
+/** Whether the steps were read before the app joined up repeated steps and named them properly. */
+export const outdated = (recipe) => recipe.steps.length > 0 && recipe.steps.every((s) => s.part == null);

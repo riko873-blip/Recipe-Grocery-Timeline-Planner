@@ -173,3 +173,86 @@ export function earliestServe(total, now = new Date()) {
   const five = 5 * 60000;
   return new Date(Math.ceil((now.getTime() + total * 60000) / five) * five);
 }
+
+// --- fitting a phone -------------------------------------------------------
+
+const LONGEST = 40; // minutes with nothing starting or ending that are drawn to scale
+
+/**
+ * Fits the whole plan in one screen's width. Long stretches where nothing starts or ends
+ * are squeezed, so an overnight soak doesn't crush everything else.
+ * `place` turns minutes into 0 to 1. `gaps` are the squeezed stretches.
+ */
+export function fitWidth(plan) {
+  const times = [...new Set([plan.start, 0, ...plan.tasks.flatMap((t) => [t.start, t.end])])].sort((a, b) => a - b);
+  const gaps = [];
+  const at = [0];
+  for (let i = 1; i < times.length; i++) {
+    const length = times[i] - times[i - 1];
+    if (length > LONGEST) gaps.push({ start: times[i - 1], end: times[i] });
+    at.push(at[i - 1] + Math.min(length, LONGEST));
+  }
+  const all = at.at(-1) || 1;
+  function place(minutes) {
+    const next = times.findIndex((t) => t >= minutes);
+    if (next <= 0) return next ? 1 : 0;
+    const share = (minutes - times[next - 1]) / (times[next] - times[next - 1]);
+    return (at[next - 1] + share * (at[next] - at[next - 1])) / all;
+  }
+  return { place, gaps };
+}
+
+/** Moments to label along the fitted width, at least `apart` (0 to 1) from each other. Always has both ends. */
+export function ticks(plan, place, apart = 0.19) {
+  const chosen = [plan.start, 0];
+  const times = [...new Set(plan.tasks.flatMap((t) => [t.start, t.end]))].sort((a, b) => a - b);
+  for (const time of times) {
+    if (chosen.every((c) => Math.abs(place(c) - place(time)) >= apart)) chosen.push(time);
+  }
+  return chosen.sort((a, b) => a - b);
+}
+
+const cooked = (s) => s.kind === 'oven' || /\b(?:fry|sear|saut[eé]|grill|brown|cook|toast|bast[ei])/i.test(s.text);
+
+/** Cooked, with only quick hands-on jobs between it and the table. */
+export function servedHot(task) {
+  let hot = cooked(task.step);
+  for (let s = task.step; (s = task.recipe.steps.find((x) => x.id === s.feeds)); ) if (s.kind !== 'hands') hot = false;
+  return hot;
+}
+
+/** In a hot pan, with the next job in that pan straight after. */
+function midway(task) {
+  const next = task.recipe.steps.find((s) => s.id === task.step.feeds);
+  return !!next && next.kind === 'hands' && cooked(task.step) && cooked(next);
+}
+
+/**
+ * Finds how much earlier to finish some steps so that no two hands-on jobs overlap.
+ * Works from serving backwards, each time moving the job that minds it least: a small shift is
+ * better than a big one, and food that's served hot is better not kept waiting.
+ * Returns the dishes with new `early` minutes, or null if there's no sensible way.
+ */
+export function spreadOut(dishes) {
+  const spread = dishes.map((d) => ({ ...d, early: { ...d.early } }));
+  for (let turn = 0; turn < 500; turn++) {
+    const busy = buildPlan(spread).tasks.filter((t) => t.step.kind === 'hands');
+    let last = null;
+    for (const a of busy) {
+      for (const b of busy) {
+        if (a.key < b.key && a.start < b.end && b.start < a.end) {
+          const end = Math.min(a.end, b.end);
+          if (!last || end > last.end) last = { a, b, end };
+        }
+      }
+    }
+    if (!last) return spread;
+    const { a, b } = last;
+    const cost = (t, other) => (t.end - other.start) * (servedHot(t) || midway(t) ? 5 : 1);
+    const [move, stay] = cost(a, b) <= cost(b, a) ? [a, b] : [b, a];
+    const { early } = spread[move.dish];
+    early[move.step.id] = (early[move.step.id] ?? 0) + move.end - stay.start;
+    if (early[move.step.id] > 720) return null;
+  }
+  return null;
+}

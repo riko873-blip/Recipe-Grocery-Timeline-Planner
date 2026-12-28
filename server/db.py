@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 
@@ -71,6 +72,8 @@ def save_recipe(recipe: dict, recipe_id: int | None = None) -> dict | None:
             old = json.loads(row["body"]) if row else {}
             extras = {name: old.get(name) if value is None else value for name, value in extras.items()}
         body = json.dumps({**body, **{name: value for name, value in extras.items() if value is not None}})
+        if recipe_id is not None:
+            _forget_old_steps(db, recipe_id, recipe["steps"])
         if recipe_id is None:
             row = db.execute(
                 "INSERT INTO recipes (title, servings, body) VALUES (?, ?, ?) RETURNING *",
@@ -83,6 +86,32 @@ def save_recipe(recipe: dict, recipe_id: int | None = None) -> dict | None:
                 (recipe["title"], recipe["servings"], body, recipe_id),
             ).fetchone()
         return _recipe(row) if row else None
+
+
+def _forget_old_steps(db, recipe_id: int, steps: list[dict]) -> None:
+    """When a recipe's steps were read again, their numbers mean other steps than before,
+    so what the meals noted about the old ones no longer applies."""
+    row = db.execute("SELECT body FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    old = json.loads(row["body"])["steps"] if row else []
+    if not old or any(s.get("part") is not None for s in old) or all(s.get("part") is None for s in steps):
+        return
+
+    def tidy(meal: dict) -> dict:
+        for item in meal["items"]:
+            if item["recipe_id"] == recipe_id:
+                item["early"] = {}
+        meal["accepted"] = [a for a in meal["accepted"] if not re.search(rf":{recipe_id}\.", a)]
+        if cook := meal.get("cook"):
+            mine = f"{recipe_id}."
+            cook["done"] = [k for k in cook["done"] if not k.startswith(mine)]
+            cook["got"] = [k for k in cook["got"] if not k.startswith(mine)]
+            cook["held"] = {k: v for k, v in cook["held"].items() if not k.startswith(mine)}
+        return meal
+
+    _store(db, "meals", tidy(_load(db, "meals", EMPTY_MEAL)))
+    for saved in _saved_meals(db):
+        body = tidy({"items": saved["items"], "accepted": saved["accepted"]})
+        db.execute("UPDATE saved_meals SET body = ? WHERE id = ?", (json.dumps(body), saved["id"]))
 
 
 def add_extras(recipe_id: int, found: dict) -> None:

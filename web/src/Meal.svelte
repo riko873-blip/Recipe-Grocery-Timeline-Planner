@@ -1,10 +1,14 @@
 <script>
-  import { app, addToMeal, changeGroceries, saveMeal, setServe } from './lib/store.svelte.js';
-  import { at, clock, clockOn, duration, earliestServe, mealPlan, parseLocal, sameDay, toLocalText } from './lib/schedule.js';
+  import { canPaste } from '#api';
+  import { app, rereadSteps, addToMeal, changeGroceries, saveMeal, setServe } from './lib/store.svelte.js';
+  import { at, clock, clockOn, duration, earliestServe, mealPlan, mealDishes, parseLocal, sameDay, servedHot, spreadOut, toLocalText } from './lib/schedule.js';
   import { cooking } from './lib/cook.js';
+  import { outdated } from './lib/recipes.js';
+  import { screen } from './lib/screen.svelte.js';
   import { tempText } from './lib/units.js';
   import Chart from './Chart.svelte';
   import Icon from './Icon.svelte';
+  import PhoneChart from './PhoneChart.svelte';
   import SavedMeals from './SavedMeals.svelte';
   import SaveMeal from './SaveMeal.svelte';
   import StepList from './StepList.svelte';
@@ -25,16 +29,7 @@
   const late = $derived(plan.tasks.length > 0 && start < now && !cooking(app.meal));
   const soonest = $derived(earliestServe(plan.total, now));
 
-  // A phone held upright is too narrow for the chart, so it starts on the list.
-  let narrow = $state(matchMedia('(max-width: 640px)').matches);
-  $effect(() => {
-    const query = matchMedia('(max-width: 640px)');
-    const update = () => (narrow = query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  });
-  let chosen = $state(null);
-  const view = $derived(chosen ?? (narrow ? 'list' : 'chart'));
+  let view = $state('chart');
 
   let picked = $state(null);
   const pickedTask = $derived(plan.tasks.find((t) => t.key === picked));
@@ -63,8 +58,39 @@
     const temps = [...new Set(tasks.map((t) => t.step.temp))].sort((a, b) => b - a);
     return temps.map((temp) => `${tempText(temp)} for ${listed([...new Set(tasks.filter((t) => t.step.temp === temp).map((t) => t.recipe.title))])}`);
   }
+  // Oven clashes need a decision each. Overlapping hands-on jobs share one notice, opened when wanted.
   let showAll = $state(false);
-  const shownWarnings = $derived(showAll ? warnings : warnings.slice(0, 3));
+  const busy = $derived(warnings.filter((c) => c.type === 'hands'));
+  const shownWarnings = $derived(warnings.filter((c) => c.type === 'oven' || showAll || busy.length === 1));
+
+  const old = $derived(canPaste && !cooking(app.meal) ? plan.dishes.map((d) => d.recipe).filter(outdated) : []);
+  let reading = $state(false);
+  async function improve(recipe) {
+    reading = true;
+    await rereadSteps(recipe);
+    reading = false;
+  }
+
+  let spread = $state(null); // { before, text } after spreading out, so it can be put back
+  function spreadJobs() {
+    const dishes = spreadOut(mealDishes($state.snapshot(app.meal), app.recipes));
+    if (!dishes) {
+      spread = { text: 'These jobs can’t be spread out without starting some of them many hours early.' };
+      return;
+    }
+    const earlies = () => Object.fromEntries(app.meal.items.map((i) => [i.recipe_id, $state.snapshot(i.early)]));
+    const before = earlies();
+    const from = plan.start;
+    setEarlies(Object.fromEntries(dishes.map((d) => [d.recipe.id, d.early])));
+    const sooner = from - plan.start;
+    const waiting = plan.tasks.filter((t) => servedHot(t) && t.neededAt - t.end >= 10);
+    const warm = waiting.length ? ` Keep warm until serving: ${listed(waiting.map((t) => `${t.step.title} (${duration(t.neededAt - t.end)})`))}.` : '';
+    spread = { before, text: `You now have one hands-on job at a time.${sooner ? ` Cooking starts ${duration(sooner)} earlier.` : ' The start time stays the same.'}${warm}` };
+  }
+  function setEarlies(earlies) {
+    for (const item of app.meal.items) item.early = earlies[item.recipe_id] ?? item.early;
+    saveMeal();
+  }
   function listed(words) {
     return words.length < 3 ? words.join(' and ') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
   }
@@ -116,6 +142,13 @@
     </div>
   {/if}
 
+  {#each old as recipe (recipe.id)}
+    <div class="notice shop">
+      <span><strong>{recipe.title}</strong> can have clearer steps, with repeats joined up.</span>
+      <button class="button" disabled={reading} onclick={() => improve(recipe)}>Improve the steps</button>
+    </div>
+  {/each}
+
   {#if plan.tasks.length}
     <div class="row">
       <a class="button main" href="#cook">{cooking(app.meal) ? 'Back to cooking' : 'Start cooking'}</a>
@@ -126,6 +159,21 @@
         <Icon name="warn" />
         <span>The start time, {clockOn(start, now)}, has passed. If you start now, you can serve at {clockOn(soonest, now)}.</span>
         <button class="button" onclick={() => setServe(toLocalText(soonest))}>Serve at {clockOn(soonest, now)}</button>
+      </div>
+    {/if}
+    {#if spread}
+      <div class="notice shop" role="status">
+        <span>{spread.text}</span>
+        {#if spread.before}<button class="button" onclick={() => { setEarlies(spread.before); spread = null; }}>Undo</button>{/if}
+        <button class="button icon-button" aria-label="Dismiss" onclick={() => (spread = null)}><Icon name="close" /></button>
+      </div>
+    {/if}
+    {#if busy.length && !cooking(app.meal)}
+      <div class="notice warn">
+        <Icon name="warn" />
+        <span><strong>Hands-on jobs overlap {busy.length === 1 ? 'once' : `${busy.length} times`}.</strong> That’s fine with two cooks. On your own, spread them out so there’s one job at a time.</span>
+        <button class="button main" onclick={spreadJobs}>Spread them out</button>
+        {#if busy.length > 1}<button class="button" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>{showAll ? 'Hide' : 'Show'} them</button>{/if}
       </div>
     {/if}
     {#each shownWarnings as clash, n (clash.id)}
@@ -142,10 +190,6 @@
       </div>
     {/each}
 
-    {#if warnings.length > 3}
-      <button class="link" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer warnings' : `Show ${warnings.length - 3} more ${warnings.length === 4 ? 'warning' : 'warnings'}`}</button>
-    {/if}
-
     <section class="card plan">
       <div class="bar">
         <div class="key">
@@ -156,12 +200,16 @@
           <span>~ estimated time, tap to change</span>
         </div>
         <div class="row" role="group" aria-label="View">
-          <button class="button" aria-pressed={view === 'chart'} onclick={() => (chosen = 'chart')}>Chart</button>
-          <button class="button" aria-pressed={view === 'list'} onclick={() => (chosen = 'list')}>List</button>
+          <button class="button" aria-pressed={view === 'chart'} onclick={() => (view = 'chart')}>Chart</button>
+          <button class="button" aria-pressed={view === 'list'} onclick={() => (view = 'list')}>List</button>
         </div>
       </div>
       {#if view === 'chart'}
-        <Chart {plan} {serve} {warnings} onpick={(t) => (picked = t.key)} />
+        {#if screen.narrow}
+          <PhoneChart {plan} {serve} warnings={shownWarnings} onpick={(t) => (picked = t.key)} />
+        {:else}
+          <Chart {plan} {serve} warnings={shownWarnings} onpick={(t) => (picked = t.key)} />
+        {/if}
       {:else}
         <StepList {plan} {serve} onpick={(t) => (picked = t.key)} />
       {/if}
@@ -193,6 +241,12 @@
   .dish a { color: inherit; font-weight: 700; }
   .servings { display: flex; align-items: center; gap: 6px; }
   .servings span { min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) {
+    .when { flex: 1 1 100%; }
+    .dish { flex: 1 1 100%; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+    .dish .servings span { min-width: 0; font-size: 0.9rem; }
+    .key { font-size: 0.82rem; gap: 2px 12px; }
+  }
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 8px 8px 14px; border-radius: var(--radius); }
   .notice span { flex: 1 1 260px; }
   .shop { background: var(--leaf); }

@@ -1,6 +1,7 @@
 import * as api from '#api';
 import { applyCook, emptyCook, moveServe } from './cook.js';
 import { withoutRecipe } from './meals.js';
+import { outdated } from './recipes.js';
 import { apply, EMPTY } from './groceries.js';
 import { defaultServe, parseLocal } from './schedule.js';
 
@@ -128,9 +129,21 @@ export function saveRecipe(recipe) {
   const plain = $state.snapshot(recipe);
   return inOrder(async () => {
     const saved = await api.saveRecipe(plain);
+    // The server drops what the meal noted about the old steps. So does this screen, until it next looks.
+    const before = app.recipes.find((r) => r.id === saved.id);
+    const item = app.meal.items.find((i) => i.recipe_id === saved.id);
+    if (item && before && outdated(before) && !outdated(saved)) item.early = {};
     app.recipes = [...app.recipes.filter((r) => r.id !== saved.id), saved].sort((a, b) => a.title.localeCompare(b.title));
     return saved;
   });
+}
+
+/** Reads a saved recipe's steps again and opens them for checking. Nothing changes until they're saved. */
+export async function rereadSteps(recipe) {
+  const found = await attempt(() => api.rereadRecipe(recipe.id));
+  if (!found) return;
+  app.drafts[recipe.id] = { ...$state.snapshot(app.drafts[recipe.id] ?? recipe), steps: found.steps };
+  location.hash = `recipe-${recipe.id}`;
 }
 
 export function deleteRecipe(id) {

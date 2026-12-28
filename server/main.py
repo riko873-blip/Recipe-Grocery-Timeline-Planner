@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from . import backup, db, groceries, login, pictures
 from .ingredients import parse_ingredients, parse_line
-from .links import LinkError, import_link
-from .steps import parse_steps
+from .links import LinkError, fetch, import_link, read_page
+from .steps import instructions_from, keep_times, parse_steps
 
 
 @asynccontextmanager
@@ -61,6 +61,8 @@ class Ingredient(BaseModel):
 class Step(BaseModel):
     id: str
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    # Which part of the recipe ("Pita"), or "". None marks steps read before the app told parts apart.
+    part: str | None = Field(default=None, max_length=80)
     text: str = ""
     kind: Literal["hands", "oven", "wait"]
     minutes: int = Field(ge=1, le=10080)
@@ -326,6 +328,26 @@ def update_recipe(recipe_id: int, recipe: Recipe) -> dict:
     if not saved:
         raise HTTPException(404, "That recipe was deleted")
     return saved
+
+
+@app.post("/api/recipes/{recipe_id}/reread")
+def reread(recipe_id: int) -> dict:
+    """The recipe's steps, read again. Nothing is saved until the person has checked them."""
+    recipe = next((r for r in db.list_recipes() if r["id"] == recipe_id), None)
+    if not recipe:
+        raise HTTPException(404, "That recipe was deleted")
+    text = ""
+    if recipe.get("source"):
+        try:
+            text = read_page(*fetch(recipe["source"]))["instructions"]
+        except LinkError:
+            pass  # the saved steps hold nearly everything the page said
+    text = text or instructions_from(recipe["steps"], recipe["ingredients"])
+    steps = parse_steps(text, recipe["ingredients"])
+    if not steps:
+        raise HTTPException(422, "Couldn’t find any steps to read again.")
+    keep_times(steps, recipe["steps"])
+    return {"steps": steps}
 
 
 @app.delete("/api/recipes/{recipe_id}", status_code=204)

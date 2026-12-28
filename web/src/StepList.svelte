@@ -21,7 +21,7 @@
       <button onclick={() => onpick(task)}>
         <span class="time">{clock(time)}</span>
         <span class="body {task.step.kind}">
-          <span class="quiet">{task.recipe.title}</span>
+          <span class="quiet">{task.recipe.title}{task.step.part ? `: ${task.step.part}` : ''}</span>
           <strong>{task.step.title}</strong>
           <span class="how">
             <Icon name={task.step.kind} size={15} />

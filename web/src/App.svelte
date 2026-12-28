@@ -86,6 +86,7 @@
   }
   nav a:hover { background: #7c2a0f; }
   @media (max-width: 480px) { header { justify-content: center; } nav { gap: 2px; } nav a { padding: 0 9px; font-size: 0.95rem; } }
+  @media (max-width: 370px) { nav a { padding: 0 6px; font-size: 0.86rem; white-space: nowrap; } }
   nav a[aria-current] { background: var(--paper); color: var(--accent); }
   nav a:focus-visible { outline-color: #fff; }
   footer { padding: 0 16px 32px; text-align: center; }

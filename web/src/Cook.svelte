@@ -3,8 +3,10 @@
   import { at, clock, clockOn, duration, mealDishes } from './lib/schedule.js';
   import { cookState, delay, finish, reopen, reverse } from './lib/cook.js';
   import { amountText, tempText } from './lib/units.js';
+  import HelpChoice from './HelpChoice.svelte';
   import Icon from './Icon.svelte';
   import SaveMeal from './SaveMeal.svelte';
+  import StepHelp from './StepHelp.svelte';
 
   const SOON = 3; // steps shown in full under "Next"
 
@@ -75,10 +77,9 @@
       </strong>
     </div>
     <div>
-      {#if dishes.length > 1}<p class="quiet">{task.recipe.title}</p>{/if}
+      {#if dishes.length > 1}<p class="quiet">{task.recipe.title}{task.step.part ? `: ${task.step.part}` : ''}</p>{/if}
       <h3>{task.step.title}</h3>
     </div>
-    {#if task.step.text && task.step.text !== task.step.title}<p class="text">{task.step.text}</p>{/if}
     {#if needs(task).length}
       <ul class="needs" aria-label="Ingredients">
         {#each needs(task) as i (i.id)}
@@ -92,6 +93,7 @@
         {/each}
       </ul>
     {/if}
+    <div class="text"><StepHelp {task} /></div>
     <button class={["button done", { main: on }]} aria-label="Done: {task.step.title}, {task.recipe.title}" onclick={() => make(finish(live, task), `Ticked off “${task.step.title}”.`)}><Icon name="check" />Done</button>
   </li>
 {/snippet}
@@ -108,6 +110,7 @@
           {live.done.length} of {live.plan.tasks.length} steps done{#if serveIn > 0 && live.now.length + live.next.length}, {duration(serveIn)} to go{/if}
         </p>
       </div>
+      <HelpChoice />
     </div>
     <progress max={live.plan.tasks.length} value={live.done.length} aria-label="Steps done"></progress>
 
@@ -204,7 +207,9 @@
   .step { display: grid; gap: 10px; }
   .step h3 { font-size: 1.15rem; }
   .step.on h3 { font-size: 1.5rem; }
-  .step.on .text { font-size: 1.2rem; line-height: 1.5; }
+  .text { display: grid; gap: 10px; }
+  .text:empty { display: none; }
+  .step.on .text { font-size: 1.12rem; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
   .how { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 7px; font-weight: 700; font-size: 0.95rem; }
   .hands .how { background: var(--hands); color: #fff; }

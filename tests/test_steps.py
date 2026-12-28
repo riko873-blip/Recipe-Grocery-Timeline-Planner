@@ -148,3 +148,53 @@ def test_repeated_ingredients_go_to_successive_mentions():
 def test_heating_a_pan_is_not_heating_the_oven():
     steps = steps_for("2 tbsp oil", "Preheat the oil in a large pot.\nFry for 6 minutes.")
     assert steps[0]["kind"] == "hands"
+
+
+def test_a_job_told_in_several_lines_is_one_step():
+    steps = steps_for(
+        "1300 g potatoes\n113 g butter\nkosher salt",
+        "Shingle the potatoes in the pan, brushing each layer with butter.\nRepeat layering until all potatoes are used.\nBake at 350°F for 90 minutes.",
+    )
+    shingle, _, bake = steps
+    assert (shingle["title"], shingle["feeds"]) == ("Shingle potatoes", bake["id"])
+    assert "Repeat layering" in shingle["text"]
+
+
+def test_loading_the_mixer_and_mixing_is_one_step():
+    steps = steps_for("450 g flour\n265 g water", "Add ingredients to the mixer. Mix on low for 2 minutes.\nMix on high for 4 minutes.\nLet rise for 1 hour.")
+    assert [(s["title"], s["minutes"], s["estimated"]) for s in steps] == [("Mix", 8, True), ("Rise", 60, False)]
+
+
+def test_steps_are_named_for_what_they_do():
+    lines = {
+        "Toss the sliced potatoes with cream.": "Toss potatoes",
+        "Grease an 8”x8” baking dish with butter.": "Grease baking dish",
+        "Line two baking sheets with parchment.": "Line baking sheets",
+        "To poach the artichokes, bring a pan of water to a boil and boil for 8 minutes.": "Poach artichokes",
+        "Mix the butter and garlic.": "Mix",
+        "Roast for 40 minutes.": "Roast",
+    }
+    assert {line: steps_for("", line)[0]["title"] for line in lines} == lines
+
+
+def test_steps_with_the_same_name_are_told_apart():
+    steps = steps_for("", "Let rise for 30 minutes.\nShape the loaf.\nLet rise for 1 hour.\nBake covered at 465°F for 10 minutes.\nUncover and bake for another 8 minutes.")
+    assert [s["title"] for s in steps if s["title"] not in ("Shape loaf", "Heat oven")] == ["First rise", "Second rise", "Bake covered", "Bake uncovered"]
+
+
+def test_getting_ready_for_a_job_is_not_the_job():
+    steps = steps_for("4 artichokes\n1 lemon", "Place the artichokes in lemon water until you're ready to poach.")
+    assert (steps[0]["kind"], steps[0]["title"]) == ("hands", "Place artichokes")
+
+
+def test_batches_cooked_one_after_another_take_longer():
+    steps = steps_for("", "Divide the dough into 6 even pieces.\nBake at 425°F for 4 minutes. Roll out the next pita while pita 1 is baking.")
+    bake = steps[-1]
+    assert (bake["title"], bake["minutes"], bake["estimated"]) == ("Bake", 24, True)
+    assert "4 min each, 6 in all" in bake["text"]
+    assert len([s for s in steps if s["title"].startswith("Roll")]) == 0
+
+
+def test_steps_name_their_part_of_the_recipe():
+    steps = steps_for("PITA:\n300 g flour\nDIP:\n400 g chickpeas", "PITA\nKnead the flour.\nDIP\nBlend the chickpeas.")
+    assert [s["part"] for s in steps] == ["Pita", "Dip"]

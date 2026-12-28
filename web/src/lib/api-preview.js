@@ -77,5 +77,6 @@ export async function changeGroceries(changes) {
 export const groceriesPdf = noServer;
 export const parseRecipe = noServer;
 export const importLink = noServer;
+export const rereadRecipe = noServer;
 export const getPicture = noServer;
 export const parseLine = noServer;

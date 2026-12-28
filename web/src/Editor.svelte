@@ -1,10 +1,12 @@
 <script>
   import { untrack } from 'svelte';
   import { canPaste, getPicture, parseLine } from '#api';
-  import { app, addToMeal, attempt, emptyPaste, saveRecipe } from './lib/store.svelte.js';
-  import { labels } from './lib/recipes.js';
+  import { app, addToMeal, attempt, emptyPaste, rereadSteps, saveRecipe } from './lib/store.svelte.js';
+  import { labels, outdated } from './lib/recipes.js';
+  import { screen } from './lib/screen.svelte.js';
   import { buildPlan, duration } from './lib/schedule.js';
   import Chart from './Chart.svelte';
+  import PhoneChart from './PhoneChart.svelte';
   import Icon from './Icon.svelte';
 
   let { source } = $props();
@@ -29,7 +31,7 @@
   }
   function addStep(index) {
     const after = draft.steps[index];
-    const step = { id: newId(draft.steps, 's'), title: 'New step', text: '', kind: 'hands', minutes: 5, estimated: false, temp: null, preheat: false, ingredients: [], feeds: after.feeds };
+    const step = { id: newId(draft.steps, 's'), title: 'New step', text: '', kind: 'hands', minutes: 5, estimated: false, temp: null, preheat: false, ingredients: [], feeds: after.feeds, part: after.part };
     after.feeds = step.id;
     draft.steps.splice(index + 1, 0, step);
   }
@@ -70,6 +72,12 @@
     const found = await attempt(() => getPicture(draft.source));
     fetching = false;
     if (found && app.drafts[key]) app.drafts[key].image = found.image;
+  }
+  const jump = (t) => document.getElementById(`step-${t.step.id}`)?.scrollIntoView({ block: 'center' });
+  async function readAgain() {
+    fetching = true;
+    await rereadSteps(source);
+    fetching = false;
   }
   async function save() {
     const isNew = !draft.id;
@@ -117,7 +125,20 @@
     <datalist id="styles">{#each labels(app.recipes, 'style') as name (name)}<option value={name}></option>{/each}</datalist>
   </div>
 
-  <section class="card"><Chart {plan} onpick={(t) => document.getElementById(`step-${t.step.id}`)?.scrollIntoView({ block: 'center' })} /></section>
+  {#if draft.id && canPaste && outdated(draft)}
+    <div class="notice">
+      <span>These steps were read by an earlier version, which repeated some and gave others vague names. Reading them again fixes that. You check them before anything is saved.</span>
+      <button class="button main" disabled={fetching} onclick={readAgain}>{fetching ? 'Reading…' : 'Improve the steps'}</button>
+    </div>
+  {:else if source.id && outdated(source)}
+    <p class="notice">These are the improved steps. Check them, then save. Any steps you renamed or split yourself are back to the recipe’s own wording.</p>
+  {/if}
+
+  {#if screen.narrow}
+    <PhoneChart {plan} onpick={jump} />
+  {:else}
+    <section class="card"><Chart {plan} onpick={jump} /></section>
+  {/if}
 
   {#if loose.length}
     <section class="card stack todo">
@@ -138,7 +159,7 @@
     {#each draft.steps as step, n (step.id)}
       <li class="card {step.kind}" id="step-{step.id}">
         <div class="fields">
-          <label class="wide">Step {n + 1} <input bind:value={step.title} maxlength="80" /></label>
+          <label class="wide">Step {n + 1}{step.part ? `, ${step.part}` : ''} <input bind:value={step.title} maxlength="80" /></label>
           <label>{step.estimated ? '~ Minutes (estimate)' : 'Minutes'}
             <input type="number" inputmode="numeric" min="1" max="10080" value={step.minutes}
               onchange={(e) => { step.minutes = Math.min(10080, Math.max(1, Math.round(Number(e.target.value)) || 1)); step.estimated = false; e.target.value = step.minutes; }} />
@@ -203,6 +224,8 @@
 <style>
   .picture { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
   .picture img { width: min(100%, 420px); aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--leaf); }
+  .notice span { flex: 1 1 260px; }
   .names { display: grid; grid-template-columns: 1fr 110px; gap: 16px; max-width: 640px; }
   .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; align-items: start; max-width: 640px; }
   .labels span { font-weight: 400; }
