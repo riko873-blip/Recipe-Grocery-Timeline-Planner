@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, layoutPlan, mealDishes, at, clock, clockOn, duration, defaultServe, earliestServe, parseLocal, toLocalText } from '../src/lib/schedule.js';
+import { buildPlan, layoutPlan, mealDishes, at, clock, clockOn, duration, defaultServe, earliestServe, fitWidth, parseLocal, spreadOut, ticks, toLocalText } from '../src/lib/schedule.js';
 
-const step = (id, kind, minutes, feeds, more = {}) => ({ id, title: id, kind, minutes, feeds, ingredients: [], ...more });
+const step = (id, kind, minutes, feeds, more = {}) => ({ id, title: id, text: id, kind, minutes, feeds, ingredients: [], ...more });
 const ingredients = (...ids) => ids.map((id) => ({ id, name: id }));
 
 // The example meal from the plan, whose times were worked out by hand.
@@ -77,4 +77,30 @@ test('clock helpers', () => {
   assert.equal(clock(parseLocal('2026-12-23T00:05')), '12:05 AM');
   assert.equal(defaultServe(parseLocal('2026-12-23T19:00')), '2026-12-24T18:30');
   assert.equal(toLocalText(earliestServe(105, parseLocal('2026-12-23T17:01'))), '2026-12-23T18:50');
+});
+
+test('a long wait is squeezed so short steps can still be seen on a phone', () => {
+  const soak = { id: 4, ingredients: [], steps: [step('soak', 'wait', 480, 'mash'), step('mash', 'hands', 10, null)] };
+  const plan = buildPlan([{ recipe: soak }]);
+  const { place, gaps } = fitWidth(plan);
+  assert.deepEqual([place(plan.start), place(0)], [0, 1]);
+  assert.ok(Math.abs(1 - place(-10) - 0.2) < 1e-9); // 10 of 490 minutes would be a sliver
+  assert.deepEqual(gaps, [{ start: -490, end: -10 }]);
+  assert.ok(place(-250) > place(-400));
+  assert.deepEqual(ticks(plan, place), [-490, -10, 0]);
+});
+
+test('spreading out leaves one hands-on job at a time', () => {
+  const dishes = mealDishes({ items: recipes.map((r) => ({ recipe_id: r.id, servings: 4 })) }, recipes);
+  assert.ok(buildPlan(dishes).clashes.some((c) => c.type === 'hands'));
+  const spread = spreadOut(dishes);
+  assert.ok(!buildPlan(spread).clashes.some((c) => c.type === 'hands'));
+  assert.deepEqual(dishes[0].early, {}); // the meal itself isn't touched
+});
+
+test('spreading out moves the cold dish rather than the hot one', () => {
+  const fries = { id: 5, ingredients: [], steps: [step('fry', 'hands', 10, null, { text: 'Fry until crisp.' })] };
+  const salad = { id: 6, ingredients: [], steps: [step('toss', 'hands', 12, null, { text: 'Toss the leaves.' })] };
+  const [hot, cold] = spreadOut([{ recipe: fries }, { recipe: salad }]);
+  assert.deepEqual([hot.early, cold.early], [{}, { toss: 10 }]);
 });

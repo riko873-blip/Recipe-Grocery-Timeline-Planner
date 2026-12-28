@@ -2,7 +2,9 @@
   import { app, saveMeal, saveRecipe } from './lib/store.svelte.js';
   import { at, clockOn } from './lib/schedule.js';
   import { amountText } from './lib/units.js';
+  import HelpChoice from './HelpChoice.svelte';
   import Icon from './Icon.svelte';
+  import StepHelp from './StepHelp.svelte';
 
   let { task, serve, onclose } = $props();
   let dialog;
@@ -38,16 +40,17 @@
   <div class="stack inner">
     <div class="head">
       <div>
-        <p class="quiet">{task.recipe.title}</p>
+        <p class="quiet">{task.recipe.title}{step.part ? `: ${step.part}` : ''}</p>
         <h2 id="step-title">{step.title}</h2>
         <p><strong>{clockOn(at(serve, task.start), serve)} to {clockOn(at(serve, task.end), serve)}</strong></p>
       </div>
       <button class="button icon-button" aria-label="Close" onclick={() => dialog.close()}><Icon name="close" /></button>
     </div>
-    <p>{step.text}</p>
     {#if needs.length}
       <ul>{#each needs as i (i.id)}<li>{amountText(i, item ? item.servings / task.recipe.servings : 1)} {i.name}{i.prep ? `, ${i.prep}` : ''}</li>{/each}</ul>
     {/if}
+    <StepHelp {task} />
+    <HelpChoice />
     <div class="fields">
       <label>Minutes <input type="number" inputmode="numeric" min="1" max="10080" value={step.minutes} onchange={setMinutes} /></label>
       {#if step.kind === 'oven'}
@@ -69,7 +72,7 @@
   dialog { border: 0; border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 24px)); color: inherit; background: var(--card); max-height: calc(100dvh - 24px); overflow-y: auto; }
   dialog::backdrop { background: rgb(43 35 32 / 0.5); }
   .inner { padding: 20px; }
-  .head { display: flex; justify-content: space-between; gap: 12px; }
+  .head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
   .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: end; }
   ul { margin: 0; padding: 10px 12px 10px 30px; background: var(--leaf); color: var(--leaf-ink); border-radius: 8px; }
   .guess { justify-content: space-between; background: #fdf3df; border-radius: 8px; padding: 8px 12px; }

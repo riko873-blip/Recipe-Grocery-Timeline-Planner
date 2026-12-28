@@ -33,7 +33,7 @@
 </script>
 
 <div class="scroll">
-  <div class="chart" style:grid-template-columns="minmax(170px, 210px) repeat({grid.times.length - 1}, minmax(74px, 1fr)) 84px" style:min-width="{294 + 74 * (grid.times.length - 1)}px">
+  <div class="chart" style:grid-template-columns="minmax(170px, 210px) repeat({grid.times.length - 1}, minmax(84px, 1fr)) 84px" style:min-width="{294 + 84 * (grid.times.length - 1)}px">
     {#each grid.times.slice(0, -1) as time, i (time)}
       {const mark = $derived(label(time, i))}
       <div class="time" style:grid-area="1 / {i + 2}"><b>{mark.day ?? ''}</b>{mark.text}</div>
@@ -123,7 +123,8 @@
     align-items: center; justify-content: center; gap: 2px; text-align: center; overflow-wrap: break-word; hyphens: auto; position: relative; z-index: 1;
     transition: filter 160ms ease-out;
   }
-  .step > span { max-width: 100%; }
+  /* On long steps the words stay in view while the chart scrolls sideways. */
+  .step > span { max-width: 100%; position: sticky; left: 220px; right: 10px; }
   .step:hover { filter: brightness(1.08); }
   .step:focus-visible { z-index: 3; }
   .what { font-weight: 700; }

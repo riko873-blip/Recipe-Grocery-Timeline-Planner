@@ -57,14 +57,15 @@ VERBS = {
 # Verbs too vague to name a box when a better one follows ("Add beans and simmer").
 VAGUE = {"add", "place", "put", "transfer", "return", "remove", "set", "cover", "uncover",
          "pour", "bring", "turn", "taste", "adjust", "scrape", "make", "work", "stir",
-         "discard"}  # fmt: skip
+         "discard", "pat"}  # fmt: skip
 # Verbs that read well with an ingredient after them: "Chop onion".
 TAKES_OBJECT = {"add", "chop", "cut", "slice", "dice", "mince", "peel", "grate", "shred", "trim",
                 "halve", "zest", "juice", "crush", "mash", "melt", "heat", "warm", "cook", "saute",
-                "sauté", "fry", "sear", "brown", "toast", "drain", "rinse", "soak", "season",
+                "sauté", "fry", "sear", "brown", "toast", "drain", "rinse", "soak", "pour",
                 "clean", "scrub", "wash", "shingle", "pit", "core", "pat", "whisk", "beat", "caramelize", "marinate"}  # fmt: skip
 # Words that look like verbs but are not, judged by the word before them.
 NOT_VERB_AFTER = {
+    "combine": r"to",  # "pulse to combine"
     "heat": r"(?:medium|high|low|medium-high|medium-low|the|from|to|of|gentle|moderate|residual)",
     "boil": r"(?:a|rolling|full|the|gentle)",
     "simmer": r"(?:a|the|gentle|low|bare)",
@@ -85,6 +86,9 @@ NOT_VERB_BEFORE = {
     "cool": r"(?:water|place|,? dry)", "roast": r"(?:chicken|beef|pork|is|in|on|from)\b", "steam": r"(?:escape|to escape)",
     "dry": r"(?:ingredients|mixture|ingredient|rub|skillet|pan|bowl)", "press": r"cook",
 }  # fmt: skip
+
+# "until you're ready to poach" and "see how to clean them" don't ask for it now.
+NOT_AN_ORDER = re.compile(r"\b(?:ready|time|easy|easier|enough|able|how) to$")
 
 NUM = r"(?:\d+\s*[½¼¾⅓⅔⅛]|\d+\s+\d/\d|\d+/\d+|\d+(?:\.\d+)?|[½¼¾⅓⅔⅛])"
 WORD_NUM = {
@@ -123,6 +127,11 @@ STORAGE = re.compile(
 )
 NUMBERING = re.compile(r"^\s*(?:step\s*\d+\s*[:.)-]?|\d+\s*[.):]\s*|\(\d+\)|[-*•▢☐□–]\s)\s*", re.I)
 SERVE_ONLY = re.compile(r"^(?:to serve\b|serve\b|enjoy\b|dig in\b)", re.I)
+
+MEANWHILE_IT = re.compile(r"\bwhile\b.{3,50}\b(?:is|are)\s+(?:bak|cook|simmer|rest|ris|boil|chill|cool|roast|fry)\w*ing\b", re.I)
+ON_THE_STOVE = {"cook", "saute", "sauté", "fry", "stir-fry", "sear", "brown", "toast", "wilt", "caramelize", "melt"}
+
+ADDED_PREHEAT = re.compile(r"Heat the oven to \d+°F(?:, with the steel or stone inside)?\.")
 
 DRY = {"flour", "sugar", "powder", "soda", "salt", "cocoa", "cinnamon", "nutmeg", "oats",
        "cornstarch", "cornmeal", "ginger", "cloves", "allspice", "yeast", "starch",
@@ -240,6 +249,8 @@ def _verbs(text: str) -> list[tuple[int, str]]:
         blocked = NOT_VERB_AFTER.get(base)
         if blocked and re.search(rf"\b{blocked}$", before):
             continue
+        if NOT_AN_ORDER.search(before):
+            continue
         if re.search(rf"\b{NOT_VERB_AFTER['*']}$", before):
             continue
         if base in CLAUSE_ONLY and not CLAUSE_START.search(before):
@@ -313,6 +324,8 @@ def _classify(text: str) -> dict:
         minutes >= 20 or re.search(r"\b(?:cover(?:ed)?|slow cooker|pressure|package|al dente|crock)\b", text, re.I)
     ):
         kind = WAIT
+    if verb == "cook" and not minutes and re.search(r"\bpackage\b", text, re.I):
+        kind, guess = WAIT, 15
     if kind == WAIT and re.search(r"stirring (?:constantly|continuously|often|frequently)", text, re.I) and (minutes or guess) <= 30:
         kind = HANDS
     if verb is None and re.search(r"\blet (?:it|them|the)?\b|\bset aside\b", text, re.I) and minutes:
@@ -452,26 +465,121 @@ def match_ingredients(texts: list[str], ingredients: list[dict], *, own: bool = 
     return [sorted(u, key=order.get) for u in used]
 
 
+# Where the thing being cooked stops: "Slice potatoes | thinly", "Grease the dish | with butter".
+OBJECT_ENDS = {"in", "into", "on", "onto", "with", "until", "to", "for", "from", "over", "at", "by", "using", "then",
+               "while", "if", "so", "as", "all", "both", "well", "again", "once", "together", "through", "when", "that",
+               "is", "are", "about", "along", "under", "between", "per", "every", "just", "side", "down", "up", "out", "off",
+               "aside", "around", "before", "after", "against", "lengthwise", "crosswise", "very", "overnight"}  # fmt: skip
+OBJECT_SKIPS = {"the", "a", "an", "each", "your", "any", "some", "of", "remaining", "rest", "half", "excess", "fresh", "large",
+                "small", "whole", "hot", "warm", "cold", "raw", "dry", "more", "other", "entire",
+                "one", "two", "three", "four", "six", "eight"}  # fmt: skip
+NO_OBJECT = {"ingredient", "it", "them", "everything", "this", "these", "they", "minute", "hour", "time", "heat", "high", "low",
+             "medium", "covered", "uncovered", "slightly", "thing", "constantly", "you", "need", "occasionally"}  # fmt: skip
+
+
+def _object(verb: str, text: str) -> str:
+    """What the verb is done to, in the recipe's words: "out pitas", "baking dish". "" if unclear."""
+    found = re.search(rf"\b{verb}\s+(?P<way>(?:out|off|up)\s+)?(?:as much\s+)?(?P<rest>[^.;:()]*)", text, re.I)
+    if not found:
+        return ""
+    words: list[str] = []
+    tokens = re.findall(r"[^\s,]+|,", found["rest"].lower())
+    for n, token in enumerate(tokens):
+        if token in (",", "and", "or", "&"):
+            following = tokens[n + 1] if n + 1 < len(tokens) else ""
+            if following not in VERBS:
+                return ""  # "Mix butter and garlic": naming one of them would mislead
+            break
+        if token in OBJECT_ENDS:
+            break
+        if words and token.endswith(("ly", "ing")):
+            break
+        if token in OBJECT_SKIPS or token.endswith(("ed", "ly")) or re.search(r"[\d½¼¾⅓⅔⅛]", token):
+            continue
+        words.append(token)
+    if not words or any(_singular(w) in NO_OBJECT for w in words):
+        return ""
+    name = " ".join(words[-2:])
+    return (found["way"] or "") + (name if len(name) <= 20 else words[-1])
+
+
 def _title(step: dict, by_id: dict) -> str:
-    verb = step["verb"]
+    verb, text = step["verb"], step["text"]
     if step["preheat"]:
         return "Heat oven"
+    if re.search(r"\bkeep (?:\w+ )?warm\b", text, re.I) and verb in VAGUE:
+        return "Keep warm"
+    # "To poach the artichokes, bring a pan of water to a boil" says what the step is for.
+    aim = re.match(r"to (?P<verb>[a-zé-]+)\s[^,.]*,", text, re.I)
+    if aim and aim["verb"].lower() in VERBS and (thing := _object(aim["verb"], aim.group().rstrip(","))):
+        return f"{aim['verb'].capitalize()} {thing}"
     if verb == "bring":
-        return "Bring to a simmer" if re.search(r"\bto a (?:\w+ )?simmer", step["text"], re.I) else "Bring to a boil"
+        return "Bring to a simmer" if re.search(r"\bto a (?:\w+ )?simmer", text, re.I) else "Bring to a boil"
     if verb is None:
-        words = step["text"].split()
+        words = text.split()
         return " ".join(words[:3]).rstrip(".,;:") if words else "Step"
     label = "Sauté" if verb == "saute" else verb.capitalize()
-    if verb in TAKES_OBJECT and len(step["ingredients"]) == 1:
-        name = by_id[step["ingredients"][0]]["names"][0].lower()
-        label += " " + (name if len(name) <= 14 else name.split()[-1])
+    if verb == "repeat":
+        return label
+    if thing := _object(verb, text):
+        return f"{label} {thing}"
+    if verb in TAKES_OBJECT:
+        names = [by_id[i]["names"][0].lower() for i in step["ingredients"]]
+        if verb in ON_THE_STOVE - {"melt"}:  # oil and salt go in with whatever is really being cooked
+            names = [n for n in names if not set(_words(n)) & {"oil", "salt", "pepper", "butter", "water"} or "bell" in n]
+        names = [" ".join(w for w in n.split() if w not in OBJECT_SKIPS) or n for n in names]
+        if len(names) == 1:
+            label += " " + (names[0] if len(names[0]) <= 14 else names[0].split()[-1])
+        elif len(names) == 2 and len(" and ".join(names)) <= 22:
+            label += " " + " and ".join(names)
     return label
+
+
+ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"]
+
+
+def _tell_apart(steps: list[dict], by_id: dict) -> None:
+    """Steps of one part that share a name get different ones."""
+    groups: dict[tuple, list[dict]] = {}
+    for step in steps:
+        groups.setdefault((step["part"], step["title"]), []).append(step)
+    for (_, title), same in groups.items():
+        if len(same) < 2:
+            continue
+        ways = ["uncovered" if re.search(r"\buncover", s["text"], re.I) else "covered" if re.search(r"\bcover", s["text"], re.I) else "" for s in same]
+        # "Cook chicken thighs", when what goes in first is different each time.
+        main = [next((by_id[i]["names"][0].lower() for i in s["ingredients"] if not set(_words(by_id[i]["name"])) & (DRY | WET)), "") for s in same]
+        if title.lower() in ON_THE_STOVE and all(main) and len(set(main)) == len(main):
+            for step, name in zip(same, main):
+                step["title"] = f"{title} {name if len(name) <= 20 else ' '.join(name.split()[-2:])}"
+            continue
+        for n, step in enumerate(same):
+            if title in ("Rise", "Rest", "Proof", "Chill") and n < len(ORDINALS):
+                step["title"] = f"{ORDINALS[n]} {title.lower()}"
+            elif all(ways) and len(set(ways)) == len(ways):
+                step["title"] = f"{title} {ways[n]}"
+            else:
+                step["title"] = f"{title} ({n + 1} of {len(same)})"
+
+
+def _count_batches(steps: list[dict]) -> None:
+    """Six pitas baked one after another take six times as long as one."""
+    for number, step in enumerate(steps):
+        if step["estimated"] or not re.search(r"\bone (?:at a time|by one)\b|\bthe next \w+ while\b", step["text"], re.I):
+            continue
+        before = " ".join(s["text"] for s in steps[:number] if s["part"] == step["part"])
+        made = re.findall(rf"\binto (\d+|{'|'.join(WORD_NUM)})\b[^.]{{0,30}}\b(?:pieces|balls|portions|rounds)\b", before, re.I)
+        count = int(_number(made[-1])) if made else 1
+        if 2 <= count <= 24:
+            step["text"] += f" (About {step['minutes']} min each, {count} in all.)"
+            step["minutes"] *= count
+            step["estimated"] = True
 
 
 def _prep_step(ingredients: list[dict], texts: list[str]) -> dict | None:
     """Recipes hide knife work in the ingredient list ("1 onion, diced")."""
     everything = " ".join(texts).lower()
-    jobs = []
+    jobs, ids = [], []
     for item in ingredients:
         # A grocery you buy ready prepared has no comma: "1 can crushed tomatoes".
         if item["size"] or any(a["unit"] in ("can", "jar", "package", "bag") for a in item["amounts"]):
@@ -480,13 +588,14 @@ def _prep_step(ingredients: list[dict], texts: list[str]) -> dict | None:
         verbs = [v for v in verbs if not re.search(rf"\b{v}\b[^.]*\b{re.escape(_words(item['name'])[-1] if _words(item['name']) else '')}", everything)]
         if verbs:
             jobs.append(f"{verbs[-1]} {item['name'].lower()}")
+            ids.append(item["id"])
     if not jobs:
         return None
     text = ", ".join(jobs)
     return {
         "text": text[0].upper() + text[1:] + ".", "verb": "prep", "kind": HANDS,
         "minutes": min(25, 1 + 2 * len(jobs)), "estimated": True, "preheat": False,
-        "line": -1, "parallel": False, "title": "Prep", "ingredients": [],
+        "line": -1, "parallel": False, "title": "Prep", "ingredients": ids,
     }  # fmt: skip
 
 
@@ -523,7 +632,7 @@ def parse_steps(text: str, ingredients: list[dict]) -> list[dict]:
     drafts: list[dict] = []
     text = text.replace("℉", "°F").replace("℃", "°C")
     sections = {_section_key(x["section"]) for x in ingredients if x.get("section")}
-    part, parts = "", set()
+    part, parts, names = "", set(), {"": ""}
     for number, raw in enumerate(text.splitlines()):
         line = NUMBERING.sub("", raw).strip()
         if not line or re.fullmatch(r"(?:(?:instructions|directions|method|preparation|steps?)\b.{0,3}|\d+)", line, re.I):
@@ -535,6 +644,7 @@ def parse_steps(text: str, ingredients: list[dict]) -> list[dict]:
             if key in sections:
                 part = key
                 parts.add(key)
+                names[part] = re.sub(r"^(?:for|to make|make)\s+(?:the\s+)?", "", line.rstrip(": "), flags=re.I).capitalize()
             elif part:
                 part = ""  # "Assembly" brings the parts together again
             continue
@@ -556,28 +666,35 @@ def parse_steps(text: str, ingredients: list[dict]) -> list[dict]:
         draft["ingredients"] = used
         last = steps[-1] if steps and steps[-1]["part"] == draft["part"] else None
         absorb = last and not (last["preheat"] and used) and (draft["note"] or draft["serve"]) and (not used or draft["note"] and draft["verb"] is None)
+        both_hands = last and not draft["parallel"] and draft["kind"] == last["kind"] == HANDS and not draft["preheat"]
+        same_line = last and last["line"] == draft["line"]
         # Short untimed jobs written together become one box.
-        quick = (
-            last
-            and not draft["parallel"]
-            and last["line"] == draft["line"]
-            and draft["kind"] == last["kind"] == HANDS
-            and draft["estimated"]
-            and last["estimated"]
-            and not draft["preheat"]
-        )
+        quick = both_hands and same_line and draft["estimated"] and last["estimated"]
+        # "Add everything to the mixer. Mix for 2 minutes." is one job too.
+        loaded = both_hands and same_line and not draft["estimated"] and draft["minutes"] < 10 and last["estimated"] and last["verb"] in VAGUE | {None, "heat", "combine"}
+        # "Repeat until the potatoes are used up", or going on with the same job in the next line.
+        repeat = last and draft["verb"] == "repeat" and draft["estimated"] and not used and not last["preheat"]
+        again = both_hands and draft["verb"] == last["verb"] is not None and draft["minutes"] < 10 and not used
+        # "Taste for seasoning."
+        tiny = both_hands and draft["estimated"] and draft["minutes"] <= 1 and not used
+        # "Roll out the next one while this one is baking."
+        aside = last and same_line and draft["estimated"] and not used and not draft["parallel"] and last["kind"] != HANDS and MEANWHILE_IT.search(draft["text"])
         # "Reduce heat to low." or "Flip." has no life of its own.
-        trailing = last and draft["estimated"] and not used and draft["verb"] in VAGUE - {"bring"} and last["line"] == draft["line"] and not draft["parallel"] and not last["preheat"]
-        if absorb or trailing:
+        trailing = last and draft["estimated"] and not used and draft["verb"] in VAGUE - {"bring"} and same_line and not draft["parallel"] and not last["preheat"]
+        if absorb or aside or trailing and not (loaded or again):
             last["text"] += " " + draft["text"]
             last["ingredients"] += [i for i in used if i not in last["ingredients"]]
-        elif quick:
+        elif quick or loaded or repeat or again or tiny:
             last["text"] += " " + draft["text"]
             last["ingredients"] += [i for i in used if i not in last["ingredients"]]
-            last["minutes"] = min(20, last["minutes"] + draft["minutes"])
-            better = draft["verb"] not in VAGUE | {None} and len(used) >= len(last["ingredients"]) - len(used)
-            if last["verb"] in VAGUE | {None, "heat"} and better:
-                last["verb"] = draft["verb"]
+            more = last["minutes"] if repeat and not last["estimated"] else draft["minutes"]
+            guessed = last["estimated"] and draft["estimated"]
+            last["minutes"] = min(20, last["minutes"] + more) if guessed else last["minutes"] + more
+            last["estimated"] = last["estimated"] or draft["estimated"]
+            strong = draft["verb"] not in VAGUE | {None, "repeat"}
+            better = strong and len(used) >= len(last["ingredients"]) - len(used)
+            if last["verb"] in VAGUE | {None, "heat"} and (better or loaded) or last["verb"] in ("heat", "combine") and (loaded or draft["verb"] in ON_THE_STOVE):
+                last["verb"] = draft["verb"] or last["verb"]
         elif not steps and draft["note"] and not used:
             continue
         else:
@@ -590,13 +707,51 @@ def parse_steps(text: str, ingredients: list[dict]) -> list[dict]:
         temp = found or temp
         step["temp"] = temp if step["kind"] == OVEN and step["verb"] != "broil" else None
         step["title"] = _title(step, by_id)
+    _count_batches(steps)
 
     steps = _add_unwritten(steps, ingredients, parts)
     for number, step in enumerate(steps):
         step["id"] = f"s{number + 1}"
     _connect_parts(steps)
-    keep = ("id", "title", "text", "kind", "minutes", "estimated", "temp", "preheat", "ingredients", "feeds")
+    _tell_apart(steps, by_id)
+    for step in steps:
+        step["part"] = names[step["part"]]
+    keep = ("id", "part", "title", "text", "kind", "minutes", "estimated", "temp", "preheat", "ingredients", "feeds")
     return [{k: s[k] for k in keep} for s in steps]
+
+
+def instructions_from(steps: list[dict], ingredients: list[dict]) -> str:
+    """The text a recipe's saved steps were read from, for reading it again.
+
+    Jobs the app added are left out, since it will add them again. Headings aren't
+    saved, so they are worked out from which section the ingredients came from.
+    """
+    sections = {x["id"]: x.get("section", "") for x in ingredients}
+    written = [s for s in steps if s["text"].strip() and not (s["estimated"] and (s["title"] == "Prep" or ADDED_PREHEAT.fullmatch(s["text"])))]
+    chains: list[list[dict]] = []
+    joined = False  # whether the step before leads to this one
+    for n, step in enumerate(written):
+        if not joined:
+            chains.append([])
+        chains[-1].append(step)
+        joined = step["preheat"] or n + 1 < len(written) and step["feeds"] == written[n + 1]["id"]
+    lines, now = [], ""
+    for chain in chains:
+        used = {sections.get(i, "") for s in chain for i in s["ingredients"]}
+        section = used.pop() if len(used) == 1 else now if not used else ""
+        if section != now:
+            lines.append(f"{section or 'To finish'}:")
+            now = section
+        lines += [s["text"].replace("\n", " ").strip() for s in chain]
+    return "\n".join(lines)
+
+
+def keep_times(new: list[dict], old: list[dict]) -> None:
+    """Steps that read the same as before keep the times that were set for them."""
+    set_before = {s["text"]: s for s in old if not s["estimated"]}
+    for step in new:
+        if before := set_before.get(step["text"]):
+            step["minutes"], step["estimated"] = before["minutes"], False
 
 
 def _add_unwritten(steps: list[dict], ingredients: list[dict], parts: set[str]) -> list[dict]:

@@ -27,6 +27,8 @@ export const signOut = () => call('POST', '/logout');
 /** Everything, or only { version } if nothing changed since that version. */
 export const getState = (since) => call('GET', since == null ? '/state' : `/state?since=${since}`);
 export const saveRecipe = (r) => (r.id ? call('PUT', `/recipes/${r.id}`, r) : call('POST', '/recipes', r));
+/** The recipe's steps read again by the current rules, not saved yet. */
+export const rereadRecipe = (id) => call('POST', `/recipes/${id}/reread`);
 export const deleteRecipe = (id) => call('DELETE', `/recipes/${id}`);
 export const saveMeal = (meal) => call('PUT', '/meal', meal);
 export const changeCook = (change) => call('POST', '/meal/cook', change);
